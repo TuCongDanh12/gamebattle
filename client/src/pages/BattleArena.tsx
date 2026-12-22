@@ -33,9 +33,10 @@ export default function BattleArena({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<CanvasRenderer>(new CanvasRenderer());
   const keysRef = useRef<Set<string>>(new Set());
-  const aimRef = useRef<{ x: number; y: number }>({
-    x: ARENA_WIDTH / 2,
-    y: ARENA_HEIGHT / 2,
+  const facingRef = useRef<1 | -1>(matchStart.mySlot === "coder2" ? -1 : 1);
+  const selfPosRef = useRef<{ x: number; y: number }>({
+    x: matchStart.mySlot === "coder2" ? 820 : 380,
+    y: 526,
   });
   const pendingCastRef = useRef<SkillSlot | null>(null);
   const pendingJumpRef = useRef<boolean>(false);
@@ -53,8 +54,13 @@ export default function BattleArena({
   useEffect(() => {
     if (renderState) {
       rendererRef.current.pushState(renderState);
+      if (mySlot === "coder1" || mySlot === "coder2") {
+        const me = renderState.fighters[mySlot];
+        selfPosRef.current = { x: me.x, y: me.y - 29 };
+        facingRef.current = me.facing;
+      }
     }
-  }, [renderState]);
+  }, [renderState, mySlot]);
 
   // 60 FPS Canvas render loop
   useEffect(() => {
@@ -85,17 +91,25 @@ export default function BattleArena({
       const moveY: -1 | 0 | 1 =
         ((keys.has("ArrowDown") ? 1 : 0) -
           (keys.has("ArrowUp") ? 1 : 0)) as -1 | 0 | 1;
+      if (moveX === 1) facingRef.current = 1;
+      else if (moveX === -1) facingRef.current = -1;
+
       const castSlot = pendingCastRef.current;
       pendingCastRef.current = null;
       const jump = pendingJumpRef.current;
       pendingJumpRef.current = false;
       seqRef.current += 1;
+
+      // Pure keyboard aiming: cast straight along character facing direction (zero mouse dependency)
+      const aimX = Math.max(0, Math.min(ARENA_WIDTH, selfPosRef.current.x + facingRef.current * 240));
+      const aimY = Math.max(0, Math.min(ARENA_HEIGHT, selfPosRef.current.y));
+
       onSendInput({
         seq: seqRef.current,
         moveX,
         moveY,
-        aimX: aimRef.current.x,
-        aimY: aimRef.current.y,
+        aimX,
+        aimY,
         castSlot,
         jump,
       });
@@ -133,18 +147,6 @@ export default function BattleArena({
       clearInterval(interval);
     };
   }, [isSpectator, onSendInput]);
-
-  function updateAimFromMouse(clientX: number, clientY: number) {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = ((clientX - rect.left) / rect.width) * ARENA_WIDTH;
-    const y = ((clientY - rect.top) / rect.height) * ARENA_HEIGHT;
-    const cx = Math.max(0, Math.min(ARENA_WIDTH, x));
-    const cy = Math.max(0, Math.min(ARENA_HEIGHT, y));
-    aimRef.current = { x: cx, y: cy };
-    rendererRef.current.setCursor(cx, cy);
-  }
 
   const c1 = renderState?.fighters.coder1;
   const c2 = renderState?.fighters.coder2;
@@ -270,7 +272,6 @@ export default function BattleArena({
           width={ARENA_WIDTH}
           height={ARENA_HEIGHT}
           className="arena-canvas"
-          onMouseMove={(e) => updateAimFromMouse(e.clientX, e.clientY)}
           onContextMenu={(e) => e.preventDefault()}
         />
 
@@ -347,7 +348,7 @@ export default function BattleArena({
                 ← → | ↑/Space: Nhảy
               </div>
               <div className="mono" style={{ fontSize: 10, color: "var(--muted)" }}>
-                ↓: Tụt bậc | QWER: Chiêu
+                ↓: Tụt bậc | QWER: Chiêu theo hướng
               </div>
             </div>
           </>

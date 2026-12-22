@@ -33,8 +33,6 @@ function lerp(a: number, b: number, t: number): number {
 
 export class CanvasRenderer {
   private history: SnapshotEntry[] = [];
-  private cursorX = ARENA_WIDTH / 2;
-  private cursorY = GROUND_Y - 120;
   private bgImage: HTMLImageElement | null = null;
   private dust: DustParticle[] = [];
   private lastDustAt = 0;
@@ -52,11 +50,6 @@ export class CanvasRenderer {
     if (this.history.length > 3) {
       this.history.shift();
     }
-  }
-
-  public setCursor(x: number, y: number): void {
-    this.cursorX = x;
-    this.cursorY = y;
   }
 
   public clear(): void {
@@ -260,32 +253,21 @@ export class CanvasRenderer {
       this.drawFighterHUDAndSprite(ctx, f, fx, fy, slot === mySlot, now);
     }
 
-    // Thin aim line + pixel crosshair for active fighter
+    // Subtle keyboard facing indicator (zero mouse crosshair/aim line)
     if (mySlot !== "SPECTATOR") {
       const selfF = st.fighters[mySlot];
       const pSelf = prevSt.fighters[mySlot];
       const sx = lerp(pSelf.x, selfF.x, t);
       const sy = lerp(pSelf.y, selfF.y, t) - FIGHTER_BODY_HEIGHT / 2;
+      const tipX = sx + selfF.facing * 42;
       ctx.save();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 6]);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
       ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(this.cursorX, this.cursorY);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(this.cursorX, this.cursorY, 10, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(this.cursorX, this.cursorY, 10, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.moveTo(tipX, sy);
+      ctx.lineTo(tipX - selfF.facing * 9, sy - 6);
+      ctx.lineTo(tipX - selfF.facing * 9, sy + 6);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 
