@@ -74,7 +74,7 @@ describe("shared/sdk defineSkill", () => {
     assert.equal(isVerifiedSkill(projectile), true);
     assert.ok(projectile.cost.mana >= 8 && projectile.cost.mana <= 65);
     assert.ok(projectile.cost.cooldown >= 1.0 && projectile.cost.cooldown <= 12.0);
-    assert.ok(projectile.cost.castTime >= 0.08 && projectile.cost.castTime <= 0.45);
+    assert.ok(projectile.cost.castTime >= 0.03 && projectile.cost.castTime <= 0.14);
     // Verify exact formula from spec Section 4.3
     const basePower =
       25 * 0.9 + (550 / 900) * 10 + (10 / 22) * 8 + 1.4 * 4 + 12 + 10 + 0;

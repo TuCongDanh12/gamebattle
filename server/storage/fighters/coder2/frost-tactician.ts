@@ -20,7 +20,7 @@ const blizzardRing = defineSkill({
   color: "#818cf8",
   damage: 46,
   radius: 95,
-  delay: 0.7,
+  delay: 0.35,
   duration: 1.0,
   effects: [{ type: "STUN", duration: 0.55 }],
 });

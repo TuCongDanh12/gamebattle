@@ -9,7 +9,7 @@ export const FIGHTER_HALF_WIDTH = 20;
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
-export const STATE_BROADCAST_HZ = 30;
+export const STATE_BROADCAST_HZ = 60;
 export const STATE_BROADCAST_EVERY_TICKS = TICK_RATE / STATE_BROADCAST_HZ;
 
 export const FIGHTER_RADIUS = 24;

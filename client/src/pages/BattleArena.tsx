@@ -131,14 +131,33 @@ export default function BattleArena({
       const lowKey = e.key.toLowerCase();
       // Support Vietnamese Telex IME (e.g. "w" -> "ư") so W always fires on a single tap!
       if (!e.repeat) {
-        if (e.code === "KeyQ" || lowKey === "q") pendingCastRef.current = 0;
-        if (e.code === "KeyW" || lowKey === "w" || lowKey === "ư") pendingCastRef.current = 1;
-        if (e.code === "KeyE" || lowKey === "e" || lowKey === "ê") pendingCastRef.current = 2;
-        if (e.code === "KeyR" || lowKey === "r") pendingCastRef.current = 3;
+        let shouldFlush = false;
+        if (e.code === "KeyQ" || lowKey === "q") {
+          pendingCastRef.current = 0;
+          shouldFlush = true;
+        }
+        if (e.code === "KeyW" || lowKey === "w" || lowKey === "ư") {
+          pendingCastRef.current = 1;
+          shouldFlush = true;
+        }
+        if (e.code === "KeyE" || lowKey === "e" || lowKey === "ê") {
+          pendingCastRef.current = 2;
+          shouldFlush = true;
+        }
+        if (e.code === "KeyR" || lowKey === "r") {
+          pendingCastRef.current = 3;
+          shouldFlush = true;
+        }
         if (e.code === "KeyA" || e.code === "KeyJ" || e.code === "KeyX" || lowKey === "a" || lowKey === "â") {
           pendingBasicRef.current = true;
+          shouldFlush = true;
         }
-        if (e.code === "Space" || e.code === "ArrowUp") pendingJumpRef.current = true;
+        if (e.code === "Space" || e.code === "ArrowUp") {
+          pendingJumpRef.current = true;
+          shouldFlush = true;
+        }
+        // Flush immediately on keypress instead of waiting for next 16ms tick
+        if (shouldFlush) emitInput();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {

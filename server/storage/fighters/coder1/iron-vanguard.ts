@@ -19,7 +19,7 @@ const quakeField = defineSkill({
   color: "#f59e0b",
   damage: 44,
   radius: 105,
-  delay: 0.55,
+  delay: 0.35,
   duration: 1.2,
   effects: [{ type: "SLOW", ratio: 0.35, duration: 1.4 }],
 });

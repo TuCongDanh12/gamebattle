@@ -351,13 +351,13 @@ function computeCost(type: SkillType, basePower: number, effects: SkillEffect[],
   const cooldown = clamp(round1(1.2 + powerScore * 0.085), 1.0, 12.0);
   let castTime: number;
   if (type === "DASH" || type === "SHIELD") {
-    castTime = clamp(round2(0.03 + powerScore * 0.0012), 0, 0.12);
+    castTime = 0; // Instant response for mobility & defense
   } else if (type === "PROJECTILE") {
-    castTime = clamp(round2(0.08 + powerScore * 0.004), 0.08, 0.45);
+    castTime = clamp(round2(0.03 + powerScore * 0.0012), 0.03, 0.14);
   } else if (type === "AOE_ZONE") {
-    castTime = clamp(round2(0.15 + powerScore * 0.0045), 0.15, 0.55);
+    castTime = clamp(round2(0.04 + powerScore * 0.0014), 0.04, 0.16);
   } else {
-    castTime = clamp(round2(0.15 + powerScore * 0.003), 0.15, 0.4);
+    castTime = clamp(round2(0.04 + powerScore * 0.0012), 0.04, 0.14);
   }
   return Object.freeze({ powerScore, mana, cooldown, castTime });
 }

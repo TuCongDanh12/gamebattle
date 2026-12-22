@@ -84,8 +84,8 @@ export class CanvasRenderer {
 
     const latest = this.history[this.history.length - 1];
     const prev = this.history.length >= 2 ? this.history[this.history.length - 2] : latest;
-    const span = Math.max(16, latest.receivedAt - prev.receivedAt);
-    const renderTime = now - 33;
+    const span = Math.max(8, latest.receivedAt - prev.receivedAt);
+    const renderTime = now - 14;
     const t =
       latest === prev ? 1 : Math.max(0, Math.min(1, (renderTime - prev.receivedAt) / span));
 

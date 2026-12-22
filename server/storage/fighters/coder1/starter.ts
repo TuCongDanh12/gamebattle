@@ -30,7 +30,7 @@ const starfall = defineSkill({
   color: "#a78bfa",
   damage: 42,
   radius: 90,
-  delay: 0.65,
+  delay: 0.35,
   duration: 0.1,
   effects: [{ type: "SLOW", ratio: 0.3, duration: 1.6 }],
 });

@@ -71,7 +71,7 @@ const starfall = defineSkill({
   color: "#a78bfa",
   damage: 42,
   radius: 90,
-  delay: 0.65,
+  delay: 0.35,
   duration: 0.1,
   effects: [{ type: "SLOW", ratio: 0.3, duration: 1.6 }],
 });
@@ -211,7 +211,7 @@ const quakeField = defineSkill({
   color: "#f59e0b",
   damage: 44,
   radius: 105,
-  delay: 0.45,
+  delay: 0.35,
   duration: 1.0,
   effects: [{ type: "SLOW", ratio: 0.35, duration: 1.4 }],
 });
@@ -354,7 +354,7 @@ const blizzardRing = defineSkill({
   color: "#818cf8",
   damage: 46,
   radius: 95,
-  delay: 0.55,
+  delay: 0.35,
   duration: 0.9,
   effects: [{ type: "STUN", duration: 0.55 }],
 });
