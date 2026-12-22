@@ -98,6 +98,7 @@ export class CommandProcessor {
               castId: p.castId,
               x: p.x,
               y: p.y,
+              z: p.z,
               vx: Math.cos(angle) * p.speed,
               vy: Math.sin(angle) * p.speed,
               angle,

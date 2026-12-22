@@ -26,7 +26,10 @@ body,
   margin: 0;
   padding: 0;
   height: 100%;
-  background: radial-gradient(circle at 20% 0%, #10203d 0%, var(--bg) 55%);
+  background:
+    linear-gradient(180deg, rgba(6, 12, 26, 0.78) 0%, rgba(5, 10, 22, 0.88) 100%),
+    url("/assets/arena-bg.jpg") center / cover no-repeat fixed,
+    var(--bg);
   color: var(--text);
 }
 
@@ -546,6 +549,54 @@ select {
   font-weight: 700;
   font-size: 13px;
   pointer-events: none;
+}
+
+.hud-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--c1);
+  flex-shrink: 0;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+}
+
+.hud-avatar-fallback {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--c1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.roster-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(248, 250, 252, 0.35);
+  flex-shrink: 0;
+}
+
+.roster-avatar-fallback {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text);
+  flex-shrink: 0;
 }
 
 @media (max-width: 960px) {

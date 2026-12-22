@@ -295,6 +295,7 @@ describe("GameRoom 60Hz Engine", () => {
       castId: "pc1",
       x: 300,
       y: 360,
+      z: 0,
       vx: 700,
       vy: 0,
       angle: 0,
@@ -398,5 +399,97 @@ describe("GameRoom 60Hz Engine", () => {
     await room.stepTick(DT);
 
     assert.ok(w.fighters.coder1.mana < startMana, "Latched castSlot 0 must still fire");
+  });
+
+  it("supports jumping onto stone tiers, dodging low bullets midair, and +15% high-ground bonus", async () => {
+    const room = new GameRoom({
+      matchId: "m_jump",
+      mode: "PVP",
+      fighters: { coder1: makeSummary({ hp: 40 }), coder2: makeSummary({ hp: 40 }) },
+      runners: {},
+      onState: () => {},
+      onEnd: () => {},
+    });
+    const w = room.getWorldForTest();
+    // Place coder1 right next to Tier 1 platform pl1 (x: 205..325, y: 155..230)
+    w.fighters.coder1.x = 198;
+    w.fighters.coder1.y = 190;
+    // Walking straight right without jumping must NOT step onto Tier 1 cliff
+    room.setInput("coder1", { seq: 1, moveX: 1, moveY: 0, aimX: 500, aimY: 190, castSlot: null, jump: false });
+    await room.stepTick(DT);
+    assert.ok(w.fighters.coder1.x < 205, "Should be blocked by Tier 1 cliff without jumping");
+
+    // Jump onto Tier 1 while moving right
+    room.setInput("coder1", { seq: 2, moveX: 1, moveY: 0, aimX: 500, aimY: 190, castSlot: null, jump: true });
+    for (let i = 0; i < 35; i++) {
+      await room.stepTick(DT);
+    }
+    assert.equal(w.fighters.coder1.elevation, 1, "Should land on Tier 1 stone platform");
+
+    // High-ground projectile (z=66 on Tier 3 -> target z=0 on ground) deals +15% damage (20 -> 23)
+    w.fighters.coder2.x = 400;
+    w.fighters.coder2.y = 360;
+    w.fighters.coder2.z = 0;
+    w.fighters.coder2.vz = 0;
+    w.fighters.coder2.hp = 200;
+    w.projectiles.push({
+      id: "hg_proj",
+      ownerSlot: "coder1",
+      slot: 0,
+      castId: "hg1",
+      x: 390,
+      y: 360,
+      z: 66,
+      vx: 600,
+      vy: 0,
+      angle: 0,
+      speed: 600,
+      radius: 10,
+      damage: 20,
+      color: "#38bdf8",
+      age: 0,
+      maxDuration: 1.5,
+      homing: false,
+      piercing: false,
+      wallPass: false,
+      splitCount: 0,
+      hasHooks: false,
+      effects: [],
+      hitTargets: new Set(),
+    });
+    await room.stepTick(DT);
+    assert.ok(Math.abs(200 - w.fighters.coder2.hp - 23) < 0.1, "Expected 23 high-ground damage (+15%)");
+
+    // Airborne jump dodges a low bullet (z=0)
+    w.fighters.coder2.z = 40;
+    w.fighters.coder2.vz = 50;
+    w.fighters.coder2.hp = 200;
+    w.projectiles.push({
+      id: "low_proj",
+      ownerSlot: "coder1",
+      slot: 0,
+      castId: "lp1",
+      x: 390,
+      y: 360,
+      z: 0,
+      vx: 600,
+      vy: 0,
+      angle: 0,
+      speed: 600,
+      radius: 10,
+      damage: 20,
+      color: "#38bdf8",
+      age: 0,
+      maxDuration: 1.5,
+      homing: false,
+      piercing: false,
+      wallPass: false,
+      splitCount: 0,
+      hasHooks: false,
+      effects: [],
+      hitTargets: new Set(),
+    });
+    await room.stepTick(DT);
+    assert.equal(w.fighters.coder2.hp, 200, "Airborne fighter should dodge low projectile");
   });
 });

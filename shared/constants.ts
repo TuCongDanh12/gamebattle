@@ -86,7 +86,36 @@ export const PASSIVE_EMPOWER_DURATION_SEC = 4.0;
 export const DUMMY_MAX_HP = 500;
 export const DUMMY_RESPAWN_SEC = 3.0;
 
-export const SKILL_HOTKEYS: readonly string[] = Object.freeze(["LMB", "RMB", "Q", "E / Space"]);
+export interface PlatformDef {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly elevation: 1 | 2 | 3;
+}
+
+export const PLATFORMS: readonly PlatformDef[] = Object.freeze([
+  // Tầng 1 (Thấp)
+  Object.freeze({ id: "pl1", x: 205, y: 155, w: 120, h: 75, elevation: 1 }),
+  Object.freeze({ id: "pl2", x: 205, y: 490, w: 120, h: 75, elevation: 1 }),
+  Object.freeze({ id: "pr1", x: 875, y: 155, w: 120, h: 75, elevation: 1 }),
+  Object.freeze({ id: "pr2", x: 875, y: 490, w: 120, h: 75, elevation: 1 }),
+  // Tầng 2 (Giữa)
+  Object.freeze({ id: "pt", x: 515, y: 105, w: 170, h: 80, elevation: 2 }),
+  Object.freeze({ id: "pb", x: 515, y: 535, w: 170, h: 80, elevation: 2 }),
+  // Tầng 3 (Đỉnh trung tâm — +15% sát thương đạn từ trên cao)
+  Object.freeze({ id: "pc", x: 525, y: 295, w: 150, h: 130, elevation: 3 }),
+]);
+
+export const HEIGHT_PER_TIER = 22;
+export const JUMP_GRAVITY = 680;
+export const JUMP_VELOCITY = 300;
+export const STEP_UP_TOLERANCE = 10;
+export const PROJECTILE_HEIGHT_HIT_TOLERANCE = 26;
+export const HIGH_GROUND_DAMAGE_BONUS = 0.15;
+
+export const SKILL_HOTKEYS: readonly string[] = Object.freeze(["LMB", "RMB", "Q", "E"]);
 
 export const HARD_CAPS = Object.freeze({
   statMin: 0,

@@ -37,6 +37,9 @@ export interface FighterEntity {
   color: string;
   x: number;
   y: number;
+  z: number;
+  vz: number;
+  elevation: number;
   aimX: number;
   aimY: number;
   aimAngle: number;
@@ -81,6 +84,7 @@ export interface FighterEntity {
   };
   input: BattleInputPayload;
   pendingCastSlot: SkillSlot | null;
+  pendingJump: boolean;
   isDummy?: boolean;
   dummyRespawnTimer?: number;
   dummyDir?: 1 | -1;
@@ -93,6 +97,7 @@ export interface ProjectileEntity {
   castId: string;
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
   angle: number;

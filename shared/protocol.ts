@@ -212,6 +212,7 @@ export interface BattleInputPayload {
   aimX: number;
   aimY: number;
   castSlot: SkillSlot | null;
+  jump?: boolean;
 }
 
 export interface PublicSkillMeta {
@@ -267,6 +268,9 @@ export interface RenderFighter {
   color: string;
   x: number;
   y: number;
+  z: number;
+  elevation: number;
+  grounded: boolean;
   aimAngle: number;
   radius: number;
   hp: number;
@@ -295,6 +299,7 @@ export interface RenderProjectile {
   ownerSlot: UserSlot;
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
   radius: number;
@@ -431,6 +436,8 @@ export type SkillCommand =
 export interface ArenaSnapshotFighter {
   readonly x: number;
   readonly y: number;
+  readonly z?: number;
+  readonly elevation?: number;
   readonly hp: number;
   readonly maxHp: number;
   readonly shield: number;

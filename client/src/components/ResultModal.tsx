@@ -1,4 +1,5 @@
 import { SKILL_HOTKEYS, type MatchEndPayload, type UserSlot } from "@arena/shared";
+import { getFighterAvatarUrl, getFighterInitials } from "../render/avatarMap";
 
 interface ResultModalProps {
   result: MatchEndPayload;
@@ -54,10 +55,22 @@ export default function ResultModal({
                   background: "var(--surface-2)",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <strong style={{ color: loadout.color, fontSize: 15 }}>
-                    {loadout.name} ({slot.toUpperCase()})
-                  </strong>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    {(() => {
+                      const url = getFighterAvatarUrl(loadout.name);
+                      return url ? (
+                        <img src={url} alt={loadout.name} className="hud-avatar" style={{ borderColor: loadout.color }} />
+                      ) : (
+                        <div className="hud-avatar-fallback" style={{ borderColor: loadout.color, background: loadout.color }}>
+                          {getFighterInitials(loadout.name)}
+                        </div>
+                      );
+                    })()}
+                    <strong style={{ color: loadout.color, fontSize: 15 }}>
+                      {loadout.name} ({slot.toUpperCase()})
+                    </strong>
+                  </div>
                   {isWin && <span className="badge badge-online">THẮNG</span>}
                 </div>
 

@@ -1,4 +1,4 @@
-import { ARENA_WIDTH, ARENA_HEIGHT, PILLARS } from "@arena/shared";
+import { ARENA_WIDTH, ARENA_HEIGHT, HEIGHT_PER_TIER, PILLARS, PLATFORMS } from "@arena/shared";
 
 export interface Point {
   x: number;
@@ -6,6 +6,20 @@ export interface Point {
 }
 
 export const ArenaMap = {
+  getElevationAt(x: number, y: number): number {
+    let best = 0;
+    for (const pl of PLATFORMS) {
+      if (x >= pl.x && x <= pl.x + pl.w && y >= pl.y && y <= pl.y + pl.h) {
+        if (pl.elevation > best) best = pl.elevation;
+      }
+    }
+    return best;
+  },
+
+  getGroundZAt(x: number, y: number): number {
+    return ArenaMap.getElevationAt(x, y) * HEIGHT_PER_TIER;
+  },
+
   clampToArena(x: number, y: number, radius: number): Point {
     return {
       x: Math.max(radius, Math.min(ARENA_WIDTH - radius, x)),

@@ -1,4 +1,10 @@
-import { CAST_MOVE_SPEED_MULTIPLIER } from "@arena/shared";
+import {
+  CAST_MOVE_SPEED_MULTIPLIER,
+  HEIGHT_PER_TIER,
+  JUMP_GRAVITY,
+  JUMP_VELOCITY,
+  STEP_UP_TOLERANCE,
+} from "@arena/shared";
 import { ArenaMap } from "./ArenaMap.js";
 import type { FighterEntity } from "./types.js";
 
@@ -36,19 +42,60 @@ export const Physics = {
     return ArenaMap.clampToArena(afterPillars.x, afterPillars.y, radius);
   },
 
+  canStepOnto(fighterZ: number, x: number, y: number): boolean {
+    const targetGroundZ = ArenaMap.getGroundZAt(x, y);
+    return fighterZ + STEP_UP_TOLERANCE >= targetGroundZ;
+  },
+
   moveFighter(fighter: FighterEntity, moveX: number, moveY: number, dt: number): void {
     if (moveX === 0 && moveY === 0) return;
     const len = Math.hypot(moveX, moveY);
     const nx = moveX / len;
     const ny = moveY / len;
     const speed = Physics.effectiveMoveSpeed(fighter);
-    const next = Physics.resolvePosition(
+    const target = Physics.resolvePosition(
       fighter.x + nx * speed * dt,
       fighter.y + ny * speed * dt,
       fighter.radius,
     );
-    fighter.x = next.x;
-    fighter.y = next.y;
+    // Allow walking onto same/lower tiers or stepping up while jumping; block cliffs cleanly per axis
+    if (Physics.canStepOnto(fighter.z, target.x, target.y)) {
+      fighter.x = target.x;
+      fighter.y = target.y;
+    } else if (Physics.canStepOnto(fighter.z, target.x, fighter.y)) {
+      fighter.x = target.x;
+    } else if (Physics.canStepOnto(fighter.z, fighter.x, target.y)) {
+      fighter.y = target.y;
+    }
+  },
+
+  tryJump(fighter: FighterEntity): boolean {
+    const groundZ = ArenaMap.getGroundZAt(fighter.x, fighter.y);
+    if (fighter.z <= groundZ + 1 && fighter.vz <= 0) {
+      fighter.vz = JUMP_VELOCITY;
+      return true;
+    }
+    return false;
+  },
+
+  applyGravity(fighter: FighterEntity, dt: number): void {
+    const groundElev = ArenaMap.getElevationAt(fighter.x, fighter.y);
+    const groundZ = groundElev * HEIGHT_PER_TIER;
+    if (fighter.z > groundZ || fighter.vz > 0) {
+      fighter.vz -= JUMP_GRAVITY * dt;
+      fighter.z += fighter.vz * dt;
+      if (fighter.z <= groundZ) {
+        fighter.z = groundZ;
+        fighter.vz = 0;
+        fighter.elevation = groundElev;
+      } else {
+        fighter.elevation = Math.floor((fighter.z + 4) / HEIGHT_PER_TIER);
+      }
+    } else {
+      fighter.z = groundZ;
+      fighter.vz = 0;
+      fighter.elevation = groundElev;
+    }
   },
 
   applyKnockback(fighter: FighterEntity, dt: number): void {

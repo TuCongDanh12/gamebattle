@@ -9,6 +9,7 @@ import {
   type SkillSlot,
 } from "@arena/shared";
 import { CanvasRenderer } from "../render/CanvasRenderer";
+import { getFighterAvatarUrl, getFighterInitials } from "../render/avatarMap";
 
 interface BattleArenaProps {
   matchStart: MatchStartPayload;
@@ -37,6 +38,7 @@ export default function BattleArena({
     y: ARENA_HEIGHT / 2,
   });
   const pendingCastRef = useRef<SkillSlot | null>(null);
+  const pendingJumpRef = useRef<boolean>(false);
   const seqRef = useRef(0);
   const [dummyMoving, setDummyMoving] = useState(Boolean(matchStart.dummyMoving));
 
@@ -85,6 +87,8 @@ export default function BattleArena({
           (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) as -1 | 0 | 1;
       const castSlot = pendingCastRef.current;
       pendingCastRef.current = null;
+      const jump = pendingJumpRef.current;
+      pendingJumpRef.current = false;
       seqRef.current += 1;
       onSendInput({
         seq: seqRef.current,
@@ -93,6 +97,7 @@ export default function BattleArena({
         aimX: aimRef.current.x,
         aimY: aimRef.current.y,
         castSlot,
+        jump,
       });
     };
 
@@ -102,7 +107,8 @@ export default function BattleArena({
       }
       keysRef.current.add(e.code);
       if (e.code === "KeyQ") pendingCastRef.current = 2;
-      if (e.code === "KeyE" || e.code === "Space") pendingCastRef.current = 3;
+      if (e.code === "KeyE") pendingCastRef.current = 3;
+      if (e.code === "Space" && !e.repeat) pendingJumpRef.current = true;
     };
     const onKeyUp = (e: KeyboardEvent) => {
       keysRef.current.delete(e.code);
@@ -148,7 +154,19 @@ export default function BattleArena({
     <div className="battle-shell">
       {/* Top HUD */}
       <div className="battle-hud-top">
-        <div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {(() => {
+            const name = c1?.name ?? matchStart.fighters.coder1.name;
+            const url = c1?.isDummy ? null : getFighterAvatarUrl(name);
+            return url ? (
+              <img src={url} alt={name} className="hud-avatar" style={{ borderColor: c1?.color ?? "var(--c1)" }} />
+            ) : (
+              <div className="hud-avatar-fallback" style={{ borderColor: c1?.color ?? "var(--c1)", background: c1?.color ?? "var(--c1)" }}>
+                {getFighterInitials(name)}
+              </div>
+            );
+          })()}
+          <div style={{ flex: 1 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700, marginBottom: 3 }}>
             <span style={{ color: c1?.color ?? "var(--c1)" }}>{c1?.name ?? matchStart.fighters.coder1.name}</span>
             <span className="mono">{c1 ? `${Math.ceil(c1.hp)}/${c1.maxHp}${c1.shield > 0 ? ` +${Math.ceil(c1.shield)}` : ""}` : ""}</span>
@@ -178,6 +196,7 @@ export default function BattleArena({
               style={{ width: `${c1 ? (c1.mana / c1.maxMana) * 100 : 100}%` }}
             />
           </div>
+          </div>
         </div>
 
         <div className="timer-box">
@@ -190,7 +209,8 @@ export default function BattleArena({
           </div>
         </div>
 
-        <div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ flex: 1 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700, marginBottom: 3 }}>
             <span className="mono">{c2 ? `${Math.ceil(c2.hp)}/${c2.maxHp}${c2.shield > 0 ? ` +${Math.ceil(c2.shield)}` : ""}` : ""}</span>
             <span style={{ color: c2?.color ?? "var(--c2)" }}>{c2?.name ?? matchStart.fighters.coder2.name}</span>
@@ -224,6 +244,18 @@ export default function BattleArena({
               }}
             />
           </div>
+          </div>
+          {(() => {
+            const name = c2?.name ?? matchStart.fighters.coder2.name;
+            const url = c2?.isDummy ? null : getFighterAvatarUrl(name);
+            return url ? (
+              <img src={url} alt={name} className="hud-avatar" style={{ borderColor: c2?.color ?? "var(--c2)" }} />
+            ) : (
+              <div className="hud-avatar-fallback" style={{ borderColor: c2?.color ?? "var(--c2)", background: c2?.isDummy ? "#334155" : c2?.color ?? "var(--c2)" }}>
+                {c2?.isDummy ? "DM" : getFighterInitials(name)}
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -307,6 +339,17 @@ export default function BattleArena({
               </div>
               <div className="mono" style={{ fontSize: 11, color: selfF.passiveCooldown <= 0 ? "var(--green)" : "var(--muted)" }}>
                 {selfF.passiveCooldown <= 0 ? "SẴN SÀNG" : `Hồi ${selfF.passiveCooldown.toFixed(1)}s`}
+              </div>
+            </div>
+            <div className="hud-skill" style={{ minWidth: 132, borderTop: "3px solid #38bdf8" }}>
+              <div style={{ fontSize: 10, color: "#38bdf8", fontWeight: 700 }}>
+                DI CHUYỂN
+              </div>
+              <div className="mono" style={{ fontSize: 12, fontWeight: 700, marginTop: 2 }}>
+                ↑ ↓ ← → / WASD
+              </div>
+              <div className="mono" style={{ fontSize: 10, color: "var(--muted)" }}>
+                Space: Nhảy bậc đá
               </div>
             </div>
           </>

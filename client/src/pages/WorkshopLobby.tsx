@@ -17,6 +17,7 @@ import {
   saveFighter,
   selectActiveFighter,
 } from "../services/api";
+import { getFighterAvatarUrl, getFighterInitials } from "../render/avatarMap";
 
 interface WorkshopLobbyProps {
   mySlot: UserSlot;
@@ -376,11 +377,21 @@ export default function WorkshopLobby({
                       fontSize: 12,
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                      {(() => {
+                        const url = getFighterAvatarUrl(item.displayName);
+                        return url ? (
+                          <img src={url} alt={item.displayName} className="roster-avatar" />
+                        ) : (
+                          <span className="roster-avatar-fallback">
+                            {getFighterInitials(item.displayName)}
+                          </span>
+                        );
+                      })()}
                       <span
                         style={{
-                          width: 8,
-                          height: 8,
+                          width: 7,
+                          height: 7,
                           borderRadius: "50%",
                           flexShrink: 0,
                           background: item.hasValidFighter ? "var(--green)" : "var(--red)",
@@ -432,8 +443,25 @@ export default function WorkshopLobby({
 
             {summary ? (
               <>
-                <div style={{ marginTop: 10, fontSize: 13, fontWeight: 700, color: summary.color }}>
-                  {summary.name}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+                  {(() => {
+                    const url = getFighterAvatarUrl(summary.name);
+                    return url ? (
+                      <img src={url} alt={summary.name} className="hud-avatar" style={{ borderColor: summary.color }} />
+                    ) : (
+                      <div className="hud-avatar-fallback" style={{ borderColor: summary.color, background: summary.color }}>
+                        {getFighterInitials(summary.name)}
+                      </div>
+                    );
+                  })()}
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: summary.color }}>
+                      {summary.name}
+                    </div>
+                    <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                      Đã biên dịch Sandbox hợp lệ
+                    </div>
+                  </div>
                 </div>
                 <div className="stat-grid mono">
                   <div className="stat-chip">

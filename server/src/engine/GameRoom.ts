@@ -10,6 +10,7 @@ import {
   DUMMY_MAX_HP,
   DUMMY_RESPAWN_SEC,
   FIGHTER_RADIUS,
+  HIGH_GROUND_DAMAGE_BONUS,
   HOMING_TURN_RATE,
   HOOK_CONSECUTIVE_LIMIT,
   HOOK_HARD_MS,
@@ -128,6 +129,9 @@ function makeFighterEntity(
     color: isDummy ? "#94a3b8" : summary.color,
     x: spawn.x,
     y: spawn.y,
+    z: 0,
+    vz: 0,
+    elevation: 0,
     aimX: slot === "coder1" ? SPAWNS.coder2.x : SPAWNS.coder1.x,
     aimY: spawn.y,
     aimAngle: slot === "coder1" ? 0 : Math.PI,
@@ -182,8 +186,10 @@ function makeFighterEntity(
       aimX: slot === "coder1" ? SPAWNS.coder2.x : SPAWNS.coder1.x,
       aimY: spawn.y,
       castSlot: null,
+      jump: false,
     },
     pendingCastSlot: null,
+    pendingJump: false,
     isDummy,
     dummyRespawnTimer: 0,
     dummyDir: 1,
@@ -298,9 +304,13 @@ export class GameRoom {
         ? raw.castSlot
         : null;
     const seq = typeof raw.seq === "number" && Number.isFinite(raw.seq) ? raw.seq : f.input.seq;
-    f.input = { seq, moveX, moveY, aimX, aimY, castSlot };
+    const jump = Boolean(raw.jump);
+    f.input = { seq, moveX, moveY, aimX, aimY, castSlot, jump };
     if (castSlot !== null) {
       f.pendingCastSlot = castSlot;
+    }
+    if (jump) {
+      f.pendingJump = true;
     }
     f.aimX = aimX;
     f.aimY = aimY;
@@ -327,6 +337,8 @@ export class GameRoom {
     return {
       x: f.x,
       y: f.y,
+      z: Math.round(f.z),
+      elevation: f.elevation,
       hp: f.hp,
       maxHp: f.maxHp,
       shield: totalShield(f),
@@ -583,6 +595,7 @@ export class GameRoom {
         castId,
         x: f.x + Math.cos(angle) * (f.radius + skill.radius * 0.5),
         y: f.y + Math.sin(angle) * (f.radius + skill.radius * 0.5),
+        z: f.z,
         vx: Math.cos(angle) * skill.speed,
         vy: Math.sin(angle) * skill.speed,
         angle,
@@ -928,6 +941,7 @@ export class GameRoom {
         const stunned = f.stunTimer > 0 || f.overloadStunTimer > 0;
 
         if (f.dash) {
+          f.pendingJump = false;
           const stepX = f.dash.vx * dt;
           const stepY = f.dash.vy * dt;
           const rawX = f.x + stepX;
@@ -971,10 +985,17 @@ export class GameRoom {
           }
         } else {
           if (!stunned) {
+            if (f.pendingJump) {
+              Physics.tryJump(f);
+              f.pendingJump = false;
+            }
             Physics.moveFighter(f, f.input.moveX, f.input.moveY, dt);
+          } else {
+            f.pendingJump = false;
           }
           if (f.dashTrail.length > 0) f.dashTrail.shift();
         }
+        Physics.applyGravity(f, dt);
         Physics.applyKnockback(f, dt);
       }
 
@@ -1018,18 +1039,23 @@ export class GameRoom {
         }
         if (consumed) continue;
 
-        // Check enemy fighter
+        // Check enemy fighter (airborne jump cleanly dodges low bullets; high ground gives +15% damage!)
+        const enemyGroundZ = ArenaMap.getGroundZAt(enemy.x, enemy.y);
+        const enemyGrounded = enemy.z <= enemyGroundZ + 1 && enemy.vz <= 0;
+        const dodgedByJump = !enemyGrounded && enemy.z - p.z > 18;
         if (
           !p.hitTargets.has(enemy.slot) &&
+          !dodgedByJump &&
           Physics.circlesOverlap(p.x, p.y, p.radius, enemy.x, enemy.y, enemy.radius)
         ) {
           p.hitTargets.add(enemy.slot);
+          const dmgMult = p.z > enemy.z + 8 ? 1 + HIGH_GROUND_DAMAGE_BONUS : 1;
           hitEvents.push({
             owner,
             target: enemy,
             slot: p.slot,
             castId: p.castId,
-            damage: p.damage,
+            damage: p.damage * dmgMult,
             originX: p.x,
             originY: p.y,
             effects: p.effects,
@@ -1350,6 +1376,9 @@ export class GameRoom {
       color: f.color,
       x: Math.round(f.x * 10) / 10,
       y: Math.round(f.y * 10) / 10,
+      z: Math.round(f.z * 10) / 10,
+      elevation: f.elevation,
+      grounded: f.z <= ArenaMap.getGroundZAt(f.x, f.y) + 1 && f.vz <= 0,
       aimAngle: f.aimAngle,
       radius: f.radius,
       hp: Math.round(f.hp * 10) / 10,
@@ -1406,6 +1435,7 @@ export class GameRoom {
         ownerSlot: p.ownerSlot,
         x: Math.round(p.x * 10) / 10,
         y: Math.round(p.y * 10) / 10,
+        z: Math.round(p.z * 10) / 10,
         vx: p.vx,
         vy: p.vy,
         radius: p.radius,

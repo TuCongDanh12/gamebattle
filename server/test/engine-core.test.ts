@@ -20,6 +20,9 @@ function makeFighter(slot: "coder1" | "coder2", x: number, y: number): FighterEn
     color: slot === "coder1" ? "#38bdf8" : "#fb7185",
     x,
     y,
+    z: 0,
+    vz: 0,
+    elevation: 0,
     aimX: x + 100,
     aimY: y,
     aimAngle: 0,
@@ -68,6 +71,7 @@ function makeFighter(slot: "coder1" | "coder2", x: number, y: number): FighterEn
     },
     input: { seq: 0, moveX: 0, moveY: 0, aimX: x + 100, aimY: y, castSlot: null },
     pendingCastSlot: null,
+    pendingJump: false,
   };
 }
 
@@ -118,6 +122,7 @@ describe("CommandProcessor caps & permissions", () => {
       castId: "c1",
       x: 300,
       y: 360,
+      z: 0,
       vx: 500,
       vy: 0,
       angle: 0,
@@ -165,6 +170,7 @@ describe("CommandProcessor caps & permissions", () => {
       castId: "c1",
       x: 300,
       y: 360,
+      z: 0,
       vx: 500,
       vy: 0,
       angle: 0,
