@@ -79,6 +79,7 @@ export interface FighterEntity {
   slowTimer: number;
   slowRatio: number;
   iframeTimer: number;
+  stealthTimer: number;
   dash: DashState | null;
   dashTrail: { x: number; y: number }[];
   knockbackVx: number;
@@ -103,6 +104,7 @@ export interface FighterEntity {
 export interface ProjectileEntity {
   id: string;
   ownerSlot: UserSlot;
+  skillName?: string;
   slot: SkillSlot;
   castId: string;
   x: number;
@@ -129,6 +131,7 @@ export interface ProjectileEntity {
 export interface AoeZoneEntity {
   id: string;
   ownerSlot: UserSlot;
+  skillName?: string;
   slot: SkillSlot;
   castId: string;
   x: number;
@@ -154,6 +157,7 @@ export interface AoeZoneEntity {
 export interface TrapEntity {
   id: string;
   ownerSlot: UserSlot;
+  skillName?: string;
   slot: SkillSlot;
   castId: string;
   x: number;
@@ -170,6 +174,7 @@ export interface TrapEntity {
 export interface SummonEntity {
   id: string;
   ownerSlot: UserSlot;
+  skillName?: string;
   slot: SkillSlot;
   castId: string;
   x: number;

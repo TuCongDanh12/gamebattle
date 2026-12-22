@@ -177,7 +177,7 @@ describe("auth & multi-fighter storage isolation", () => {
         headers: { Authorization: `Bearer ${token1}` },
       });
       const list = (await listRes.json()) as { activeId: string; fighters: { id: string }[] };
-      assert.equal(list.fighters.length, 4);
+      assert.equal(list.fighters.length, 5);
 
       const selRes = await fetch(`${baseUrl}/api/fighters/${created.id}/select`, {
         method: "POST",
@@ -188,9 +188,9 @@ describe("auth & multi-fighter storage isolation", () => {
       const active1 = await storage.loadActive("coder1");
       assert.equal(active1?.id, created.id);
 
-      // coder2 roster must still have only its own 3 default fighters
+      // coder2 roster must still have only its own 4 default fighters
       const list2 = await storage.listFighters("coder2");
-      assert.equal(list2.fighters.length, 3);
+      assert.equal(list2.fighters.length, 4);
 
       // Path traversal must fail
       assert.throws(() => storage.sanitizeId("../coder2"));

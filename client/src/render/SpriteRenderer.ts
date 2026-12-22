@@ -8,12 +8,14 @@ type Archetype =
   | "crimson"
   | "frost"
   | "monk"
+  | "sylph"
   | "dummy"
   | "custom";
 
 function detectArchetype(f: RenderFighter): Archetype {
   if (f.isDummy) return "dummy";
   const n = f.name.toLowerCase();
+  if (n.includes("sylph")) return "sylph";
   if (n.includes("arcane") || n.includes("weaver")) return "arcane";
   if (n.includes("iron") || n.includes("vanguard")) return "vanguard";
   if (n.includes("blade") || n.includes("ronin")) return "ronin";
@@ -249,7 +251,9 @@ export function drawAnimatedCharacter(
               ? { body: "#1e1b4b", mid: "#6d28d9", glow: "#a855f7", trim: "#bae6fd", leg: "#1e1b4b", boot: "#0f172a", cape: "#4f46e5" }
               : arch === "monk"
                 ? { body: "#451a03", mid: "#b45309", glow: "#fbbf24", trim: "#fef3c7", leg: "#292524", boot: "#1c1917", cape: "#991b1b" }
-                : { body: "#1e293b", mid: f.color, glow: f.color, trim: "#f8fafc", leg: "#0f172a", boot: "#090d16", cape: f.color };
+                : arch === "sylph"
+                  ? { body: "#064e3b", mid: "#10b981", glow: "#6ee7b7", trim: "#fbcfe8", leg: "#065f46", boot: "#022c22", cape: "#34d399" }
+                  : { body: "#1e293b", mid: f.color, glow: f.color, trim: "#f8fafc", leg: "#0f172a", boot: "#090d16", cape: f.color };
 
   // 1. Flowing curved bezier cloak / scarf behind body
   ctx.save();
@@ -326,6 +330,22 @@ export function drawAnimatedCharacter(
     // Draw portrait facing naturally
     ctx.drawImage(headImg, 1 - headR, headY - headR, headR * 2, headR * 2);
     ctx.restore();
+  } else if (arch === "sylph") {
+    // Elegant emerald wind-blossom staff with floating petals
+    ctx.fillStyle = "#065f46";
+    ctx.fillRect(-2, -32, 4, 44);
+    ctx.fillStyle = "#f472b6";
+    ctx.shadowColor = "#34d399";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(0, -35, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#a7f3d0";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, -35, 11, t * 4, t * 4 + Math.PI * 1.3);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
   } else {
     ctx.fillStyle = pal.mid;
     ctx.fill();
@@ -441,6 +461,22 @@ export function drawAnimatedCharacter(
     ctx.lineTo(-7, -28);
     ctx.closePath();
     ctx.fill();
+    ctx.shadowBlur = 0;
+  } else if (arch === "sylph") {
+    // Elegant emerald wind-blossom staff with floating petals
+    ctx.fillStyle = "#065f46";
+    ctx.fillRect(-2, -32, 4, 44);
+    ctx.fillStyle = "#f472b6";
+    ctx.shadowColor = "#34d399";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(0, -35, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#a7f3d0";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, -35, 11, t * 4, t * 4 + Math.PI * 1.3);
+    ctx.stroke();
     ctx.shadowBlur = 0;
   } else {
     // Custom hero energy blade

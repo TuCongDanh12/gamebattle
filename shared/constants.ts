@@ -160,6 +160,8 @@ export const HARD_CAPS = Object.freeze({
   shield: Object.freeze({
     absorb: [20, 110] as const,
     duration: [1.0, 5.0] as const,
+    heal: [0, 90] as const,
+    stealthDuration: [0, 3.5] as const,
   }),
   trap: Object.freeze({
     damage: [15, 70] as const,

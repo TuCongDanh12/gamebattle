@@ -101,6 +101,8 @@ export interface ShieldSkillSummary extends SkillSummaryBase {
   type: "SHIELD";
   absorb: number;
   duration: number;
+  heal?: number;
+  stealthDuration?: number;
 }
 
 export interface TrapSkillSummary extends SkillSummaryBase {
@@ -292,6 +294,7 @@ export interface RenderFighter {
   stunImmune: boolean;
   slowed: boolean;
   iframe: boolean;
+  stealth: boolean;
   empowered: boolean;
   dashing: boolean;
   dashTrail: { x: number; y: number }[];
@@ -302,6 +305,7 @@ export interface RenderFighter {
 export interface RenderProjectile {
   id: string;
   ownerSlot: UserSlot;
+  skillName?: string;
   x: number;
   y: number;
   z: number;
@@ -317,6 +321,7 @@ export interface RenderProjectile {
 export interface RenderZone {
   id: string;
   ownerSlot: UserSlot;
+  skillName?: string;
   x: number;
   y: number;
   radius: number;
@@ -328,6 +333,7 @@ export interface RenderZone {
 export interface RenderTrap {
   id: string;
   ownerSlot: UserSlot;
+  skillName?: string;
   x: number;
   y: number;
   radius: number;
@@ -338,6 +344,7 @@ export interface RenderTrap {
 export interface RenderSummon {
   id: string;
   ownerSlot: UserSlot;
+  skillName?: string;
   x: number;
   y: number;
   radius: number;
@@ -365,6 +372,7 @@ export interface RenderCpuWarning {
 export interface RenderSlash {
   id: string;
   ownerSlot: UserSlot;
+  skillName?: string;
   x: number;
   y: number;
   facing: 1 | -1;

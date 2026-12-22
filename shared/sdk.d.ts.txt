@@ -153,6 +153,8 @@ declare module "@arena/sdk" {
     type: "SHIELD";
     absorb: number; // [20, 110]
     duration: number; // [1.0, 5.0]
+    heal?: number; // [0, 90] hồi máu trực tiếp khi kích hoạt
+    stealthDuration?: number; // [0, 3.5] tàng hình trước đối thủ
   }
 
   export interface TrapSkillInput extends SkillInputBase {

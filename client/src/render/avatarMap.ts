@@ -8,6 +8,7 @@ export function getFighterAvatarUrl(name: string): string | null {
   if (n.includes("crimson") || n.includes("hunter")) return "/assets/crimson-hunter.jpg";
   if (n.includes("frost") || n.includes("tactician")) return "/assets/frost-tactician.jpg";
   if (n.includes("thunder") || n.includes("monk")) return "/assets/thunder-monk.jpg";
+  if (n.includes("sylph") || n.includes("mage")) return "/assets/sylph-mage.jpg";
   return null;
 }
 

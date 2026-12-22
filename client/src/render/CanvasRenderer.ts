@@ -142,20 +142,49 @@ export class CanvasRenderer {
       ctx.restore();
     }
 
-    // Traps on floor/platforms
+    // Traps on floor/platforms (with blooming Flower Trap visuals!)
     for (const trap of st.traps) {
+      const isFlower = (trap.skillName ?? "").toLowerCase().includes("blossom") || trap.color.toLowerCase() === "#f472b6";
       const alpha =
-        mySlot === "SPECTATOR" ? 0.6 : trap.ownerSlot === mySlot ? 0.95 : 0.28;
+        mySlot === "SPECTATOR" ? 0.72 : trap.ownerSlot === mySlot ? 0.96 : isFlower ? 0.45 : 0.28;
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = "#1e293b";
-      ctx.strokeStyle = trap.color;
-      ctx.lineWidth = 2.5;
-      ctx.fillRect(trap.x - trap.radius * 0.65, trap.y - 6, trap.radius * 1.3, 8);
-      ctx.strokeRect(trap.x - trap.radius * 0.65, trap.y - 6, trap.radius * 1.3, 8);
-      if (trap.armed) {
-        ctx.fillStyle = trap.color;
-        ctx.fillRect(trap.x - 5, trap.y - 10, 10, 5);
+      if (isFlower) {
+        // Blooming glowing lotus flower trap
+        const pulse = 1 + Math.sin(now * 0.008) * 0.08;
+        ctx.translate(trap.x, trap.y - 4);
+        ctx.scale(pulse, pulse);
+        // Subtle green leaves on stone floor
+        ctx.fillStyle = "#16a34a";
+        ctx.beginPath();
+        ctx.ellipse(-12, 2, 12, 5, -0.25, 0, Math.PI * 2);
+        ctx.ellipse(12, 2, 12, 5, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        // 5 glowing pink petals
+        ctx.shadowColor = "#f472b6";
+        ctx.shadowBlur = trap.armed ? 12 : 4;
+        for (let i = 0; i < 5; i++) {
+          const ang = (i * Math.PI * 2) / 5 - Math.PI / 2 + now * 0.001;
+          ctx.fillStyle = i % 2 === 0 ? "#f472b6" : "#f9a8d4";
+          ctx.beginPath();
+          ctx.ellipse(Math.cos(ang) * 9, Math.sin(ang) * 6 - 3, 7, 10, ang + Math.PI / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Golden glowing pollen center
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(0, -3, 5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = trap.color;
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(trap.x - trap.radius * 0.65, trap.y - 6, trap.radius * 1.3, 8);
+        ctx.strokeRect(trap.x - trap.radius * 0.65, trap.y - 6, trap.radius * 1.3, 8);
+        if (trap.armed) {
+          ctx.fillStyle = trap.color;
+          ctx.fillRect(trap.x - 5, trap.y - 10, 10, 5);
+        }
       }
       ctx.restore();
     }
@@ -211,11 +240,42 @@ export class CanvasRenderer {
       ctx.restore();
     }
 
-    // Projectiles
+    // Projectiles (with bespoke spinning Tornado vortex!)
     for (const proj of st.projectiles) {
       const prevP = prevSt.projectiles.find((pp) => pp.id === proj.id);
       const px = prevP ? lerp(prevP.x, proj.x, t) : proj.x;
       const py = prevP ? lerp(prevP.y, proj.y, t) : proj.y;
+      const isTornado = (proj.skillName ?? "").toLowerCase().includes("tornado");
+
+      if (isTornado) {
+        ctx.save();
+        ctx.translate(px, py);
+        const spin = now * 0.015;
+        // Layered swirling wind funnel rings
+        for (let i = 0; i < 6; i++) {
+          const yOff = 22 - i * 9;
+          const rx = 8 + i * 3.8;
+          const ry = 4 + i * 1.1;
+          const wobble = Math.sin(spin + i * 1.2) * 3.5;
+          ctx.strokeStyle = i % 2 === 0 ? "#a7f3d0" : "#34d399";
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.ellipse(wobble, yOff, rx, ry, 0, spin + i, spin + i + Math.PI * 1.55);
+          ctx.stroke();
+        }
+        // Bright swirling core glow
+        ctx.fillStyle = "rgba(167, 243, 208, 0.25)";
+        ctx.beginPath();
+        ctx.moveTo(-24, -26);
+        ctx.lineTo(24, -26);
+        ctx.lineTo(8, 24);
+        ctx.lineTo(-8, 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+
       const speedLen = Math.hypot(proj.vx, proj.vy) || 1;
       const tx = px - (proj.vx / speedLen) * 22;
       const ty = py - (proj.vy / speedLen) * 22;
@@ -244,13 +304,24 @@ export class CanvasRenderer {
       ctx.restore();
     }
 
-    // Fighters (animated full-body pixel sprites!)
+    // Fighters (animated full-body sprites, respecting 3s stealth!)
     for (const slot of ["coder1", "coder2"] as const) {
       const f = st.fighters[slot];
       const pf = prevSt.fighters[slot];
       const fx = lerp(pf.x, f.x, t);
       const fy = lerp(pf.y, f.y, t);
-      this.drawFighterHUDAndSprite(ctx, f, fx, fy, slot === mySlot, now);
+      const isSelf = slot === mySlot;
+      const isSpectator = mySlot === "SPECTATOR";
+      if (f.stealth && !isSelf && !isSpectator) {
+        // Completely hidden from enemy for 3 seconds!
+        continue;
+      }
+      ctx.save();
+      if (f.stealth) {
+        ctx.globalAlpha = isSelf ? 0.38 : 0.22;
+      }
+      this.drawFighterHUDAndSprite(ctx, f, fx, fy, isSelf, now);
+      ctx.restore();
     }
 
     // Subtle keyboard facing indicator (zero mouse crosshair/aim line)
@@ -487,6 +558,7 @@ export class CanvasRenderer {
 
     // Status labels beneath feet
     const tags: string[] = [];
+    if (f.stealth) tags.push("TÀNG HÌNH");
     if (f.elevation >= 3) tags.push("CAO +15%");
     if (f.overloaded) tags.push("QUÁ TẢI CPU");
     else if (f.stunned) tags.push("STUN");

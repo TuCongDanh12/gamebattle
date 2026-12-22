@@ -62,6 +62,7 @@ function makeFighter(slot: "coder1" | "coder2", x: number, y: number): FighterEn
     slowTimer: 0,
     slowRatio: 0,
     iframeTimer: 0,
+    stealthTimer: 0,
     dash: null,
     dashTrail: [],
     knockbackVx: 0,

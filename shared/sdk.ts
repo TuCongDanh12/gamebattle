@@ -76,6 +76,8 @@ export interface ShieldSkillInput extends SkillInputBase {
   type: "SHIELD";
   absorb: number;
   duration: number;
+  heal?: number;
+  stealthDuration?: number;
 }
 
 export interface TrapSkillInput extends SkillInputBase {
@@ -455,8 +457,18 @@ export function defineSkill(input: SkillInput): VerifiedSkill {
   } else if (type === "SHIELD") {
     const absorb = readNumberRange(obj, "absorb", label, HARD_CAPS.shield.absorb);
     const duration = readNumberRange(obj, "duration", label, HARD_CAPS.shield.duration);
+    const healRaw = readOnce(obj, "heal", label);
+    const heal =
+      healRaw === undefined
+        ? 0
+        : readNumberRange(obj, "heal", label, HARD_CAPS.shield.heal);
+    const stealthRaw = readOnce(obj, "stealthDuration", label);
+    const stealthDuration =
+      stealthRaw === undefined
+        ? 0
+        : readNumberRange(obj, "stealthDuration", label, HARD_CAPS.shield.stealthDuration);
     const effects = readEffects(obj, label, false);
-    const basePower = absorb * 0.5 + duration * 4;
+    const basePower = absorb * 0.5 + duration * 4 + heal * 0.7 + stealthDuration * 12;
     const cost = computeCost("SHIELD", basePower, effects, hooks);
     summary = {
       name,
@@ -464,6 +476,8 @@ export function defineSkill(input: SkillInput): VerifiedSkill {
       color,
       absorb,
       duration,
+      ...(heal > 0 ? { heal } : {}),
+      ...(stealthDuration > 0 ? { stealthDuration } : {}),
       effects,
       cost,
       hasOnCast: Boolean(hooks.onCast),

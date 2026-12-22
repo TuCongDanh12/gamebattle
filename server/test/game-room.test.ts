@@ -476,4 +476,48 @@ describe("GameRoom 60Hz Engine", () => {
     await room.stepTick(DT);
     assert.ok(Math.abs(200 - w.fighters.coder2.hp - 23) < 0.1, "Expected 23 high-ground damage (+15%)");
   });
+
+  it("supports SHIELD skill with direct heal and 3s stealth duration", async () => {
+    const f1 = makeSummary({
+      hp: 40,
+      skills: [
+        defineSkill({
+          name: "Heal",
+          type: "SHIELD",
+          color: "#4ade80",
+          absorb: 20,
+          heal: 55,
+          duration: 2.0,
+        }),
+        defineSkill({
+          name: "Stealth",
+          type: "SHIELD",
+          color: "#a7f3d0",
+          absorb: 25,
+          duration: 3.0,
+          stealthDuration: 3.0,
+        }),
+        defineSkill({ name: "S2", type: "SHIELD", color: "#ffffff", absorb: 20, duration: 2 }),
+        defineSkill({ name: "S3", type: "SHIELD", color: "#ffffff", absorb: 20, duration: 2 }),
+      ],
+    });
+    const room = new GameRoom({
+      matchId: "m_sylph",
+      mode: "PVP",
+      fighters: { coder1: f1, coder2: makeSummary({ hp: 40 }) },
+      runners: {},
+      onState: () => {},
+      onEnd: () => {},
+    });
+    const w = room.getWorldForTest();
+    w.fighters.coder1.hp = 100;
+    room.setInput("coder1", { seq: 1, moveX: 0, moveY: 0, aimX: 500, aimY: 500, castSlot: 0 });
+    await room.stepTick(DT);
+    assert.equal(w.fighters.coder1.hp, 155, "Heal skill should restore 55 HP immediately");
+
+    room.setInput("coder1", { seq: 2, moveX: 0, moveY: 0, aimX: 500, aimY: 500, castSlot: 1 });
+    await room.stepTick(DT);
+    assert.equal(room.getRenderState().fighters.coder1.stealth, true);
+    assert.ok(w.fighters.coder1.stealthTimer > 2.9);
+  });
 });

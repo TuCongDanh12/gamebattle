@@ -179,6 +179,7 @@ function makeFighterEntity(
     slowTimer: 0,
     slowRatio: 0,
     iframeTimer: 0,
+    stealthTimer: 0,
     dash: null,
     dashTrail: [],
     knockbackVx: 0,
@@ -740,6 +741,7 @@ export class GameRoom {
       this.world.projectiles.push({
         id: `p_${this.world.nextEntityId++}`,
         ownerSlot: f.slot,
+        skillName: skill.name,
         slot,
         castId,
         x: f.x + Math.cos(angle) * (f.radius + skill.radius * 0.4),
@@ -822,14 +824,28 @@ export class GameRoom {
       }
     } else if (skill.type === "SHIELD") {
       f.shields.push({ amount: skill.absorb, remaining: skill.duration });
+      if (skill.heal && skill.heal > 0) {
+        const before = f.hp;
+        f.hp = Math.min(f.maxHp, f.hp + skill.heal);
+        const healed = Math.round(f.hp - before);
+        this.spawnFloatingText(
+          f.x,
+          f.y - FIGHTER_BODY_HEIGHT - 12,
+          `+${healed > 0 ? healed : skill.heal}`,
+          "#4ade80",
+        );
+      }
+      if (skill.stealthDuration && skill.stealthDuration > 0) {
+        f.stealthTimer = Math.max(f.stealthTimer, skill.stealthDuration);
+      }
       this.world.vfx.push({
         id: `v_${this.world.nextEntityId++}`,
         x: f.x,
-        y: f.y,
-        radius: f.radius + 16,
+        y: f.y - FIGHTER_BODY_HEIGHT / 2,
+        radius: f.radius + 18,
         color: skill.color,
         age: 0,
-        duration: 0.28,
+        duration: 0.32,
         kind: "ring",
       });
     } else if (skill.type === "TRAP") {
@@ -844,6 +860,7 @@ export class GameRoom {
       this.world.traps.push({
         id: `t_${this.world.nextEntityId++}`,
         ownerSlot: f.slot,
+        skillName: skill.name,
         slot,
         castId,
         x: resolved.x,
@@ -940,6 +957,7 @@ export class GameRoom {
         f.slowTimer = Math.max(0, f.slowTimer - dt);
         if (f.slowTimer === 0) f.slowRatio = 0;
         f.iframeTimer = Math.max(0, f.iframeTimer - dt);
+        f.stealthTimer = Math.max(0, f.stealthTimer - dt);
         f.empowerTimer = Math.max(0, f.empowerTimer - dt);
         if (f.empowerTimer === 0) f.empowerBonusDamage = 0;
         f.speedBoostTimer = Math.max(0, f.speedBoostTimer - dt);
@@ -1619,6 +1637,7 @@ export class GameRoom {
       stunImmune: f.stunImmunityTimer > 0,
       slowed: f.slowTimer > 0,
       iframe: f.iframeTimer > 0,
+      stealth: f.stealthTimer > 0,
       empowered: f.empowerTimer > 0,
       dashing: f.dash !== null,
       dashTrail: f.dashTrail,
@@ -1648,6 +1667,7 @@ export class GameRoom {
       projectiles: this.world.projectiles.map((p) => ({
         id: p.id,
         ownerSlot: p.ownerSlot,
+        skillName: p.skillName,
         x: Math.round(p.x * 10) / 10,
         y: Math.round(p.y * 10) / 10,
         z: Math.round(p.z * 10) / 10,
@@ -1675,6 +1695,7 @@ export class GameRoom {
       traps: this.world.traps.map((t) => ({
         id: t.id,
         ownerSlot: t.ownerSlot,
+        skillName: t.skillName,
         x: t.x,
         y: t.y,
         radius: t.radius,
