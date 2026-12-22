@@ -9,6 +9,8 @@ export interface ServerConfig {
   jwtSecret: string;
   passwordHashes: Record<UserSlot, string>;
   fightersDir: string;
+  supabaseUrl?: string;
+  supabaseServiceKey?: string;
 }
 
 function readDotEnvFile(envPath: string): Record<string, string> {
@@ -55,5 +57,7 @@ export function loadConfig(envOverride?: NodeJS.ProcessEnv): ServerConfig {
       coder2: bcrypt.hashSync(coder2Pass, 8),
     },
     fightersDir: path.resolve(process.cwd(), "server", "storage", "fighters"),
+    supabaseUrl: env.SUPABASE_URL?.trim() || undefined,
+    supabaseServiceKey: env.SUPABASE_SERVICE_ROLE_KEY?.trim() || undefined,
   };
 }

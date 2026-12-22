@@ -21,6 +21,18 @@ export interface StoredFighter {
   lastSavedAt: string | null;
 }
 
+export interface FighterRepository {
+  sanitizeId(rawId: string): string;
+  ensureInitialized(): Promise<void>;
+  listFighters(slot: UserSlot): Promise<RosterIndex>;
+  loadFighter(slot: UserSlot, id: string): Promise<StoredFighter | null>;
+  loadActive(slot: UserSlot): Promise<StoredFighter | null>;
+  createFighter(slot: UserSlot, displayName: string, code?: string): Promise<StoredFighter>;
+  saveFighter(slot: UserSlot, id: string, code: string, displayName?: string): Promise<RosterEntryMeta>;
+  setActiveFighter(slot: UserSlot, id: string): Promise<boolean>;
+  deleteFighter(slot: UserSlot, id: string): Promise<{ ok: boolean; activeId: string | null }>;
+}
+
 export const MAX_FIGHTERS_PER_CODER = 20;
 
 const SAFE_ID_RE = /^[a-z0-9_-]{1,32}$/;
@@ -311,7 +323,7 @@ export default defineFighter({
   ];
 }
 
-export class FighterStorage {
+export class FighterStorage implements FighterRepository {
   private readonly slotLocks = new Map<UserSlot, Promise<unknown>>();
 
   constructor(private readonly baseDir: string) {}

@@ -15,7 +15,8 @@ import { loadConfig } from "./config.js";
 import { createAuthRouter } from "./auth/authRoutes.js";
 import { requireFighterAuth } from "./auth/authMiddleware.js";
 import { FighterCompiler } from "./compiler/FighterCompiler.js";
-import { FighterStorage, getStarterTemplate } from "./compiler/fighterStorage.js";
+import { FighterStorage, getStarterTemplate, type FighterRepository } from "./compiler/fighterStorage.js";
+import { SupabaseFighterStorage } from "./compiler/SupabaseFighterStorage.js";
 import { MatchManager, type CompiledFighterEntry } from "./sockets/MatchManager.js";
 
 export interface AppServerOptions {
@@ -32,7 +33,17 @@ export async function createAppServer(options: AppServerOptions = {}) {
     config.fightersDir = options.fightersDirOverride;
   }
 
-  const storage = new FighterStorage(config.fightersDir);
+  const useSupabase =
+    !options.fightersDirOverride &&
+    Boolean(config.supabaseUrl && config.supabaseServiceKey);
+  const storage: FighterRepository = useSupabase
+    ? new SupabaseFighterStorage(config.supabaseUrl!, config.supabaseServiceKey!)
+    : new FighterStorage(config.fightersDir);
+  if (useSupabase) {
+    console.log("[storage] Đang lưu kho nhân vật trên Supabase Postgres (vĩnh viễn, 0đ).");
+  } else {
+    console.log(`[storage] Đang lưu kho nhân vật tại ổ đĩa local: ${config.fightersDir}`);
+  }
   await storage.ensureInitialized();
   const compiler = new FighterCompiler();
 
