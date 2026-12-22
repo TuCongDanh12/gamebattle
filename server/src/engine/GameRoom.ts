@@ -5,6 +5,12 @@ import {
   ARENA_CENTER,
   ARENA_HEIGHT,
   ARENA_WIDTH,
+  BASIC_ATTACK_COOLDOWN_SEC,
+  BASIC_ATTACK_MELEE_DAMAGE,
+  BASIC_ATTACK_MELEE_RANGE,
+  BASIC_ATTACK_RANGED_DAMAGE,
+  BASIC_ATTACK_RANGED_DURATION,
+  BASIC_ATTACK_RANGED_SPEED,
   DASH_DURATION_SEC,
   DT,
   DUMMY_MAX_HP,
@@ -142,6 +148,7 @@ function makeFighterEntity(
     dropThroughTimer: 0,
     attackAnimTimer: 0,
     hurtAnimTimer: 0,
+    basicAttackCooldown: 0,
     aimX: slot === "coder1" ? SPAWNS.coder2.x : SPAWNS.coder1.x,
     aimY: spawn.y - FIGHTER_BODY_HEIGHT / 2,
     aimAngle: slot === "coder1" ? 0 : Math.PI,
@@ -200,6 +207,7 @@ function makeFighterEntity(
     },
     pendingCastSlot: null,
     pendingJump: false,
+    pendingBasicAttack: false,
     isDummy,
     dummyRespawnTimer: 0,
     dummyDir: 1,
@@ -247,6 +255,8 @@ export class GameRoom {
       traps: [],
       summons: [],
       vfx: [],
+      slashes: [],
+      floatingTexts: [],
       nextEntityId: 1,
     };
   }
@@ -315,12 +325,16 @@ export class GameRoom {
         : null;
     const seq = typeof raw.seq === "number" && Number.isFinite(raw.seq) ? raw.seq : f.input.seq;
     const jump = Boolean(raw.jump);
-    f.input = { seq, moveX, moveY, aimX, aimY, castSlot, jump };
+    const basicAttack = Boolean(raw.basicAttack);
+    f.input = { seq, moveX, moveY, aimX, aimY, castSlot, jump, basicAttack };
     if (castSlot !== null) {
       f.pendingCastSlot = castSlot;
     }
     if (jump) {
       f.pendingJump = true;
+    }
+    if (basicAttack) {
+      f.pendingBasicAttack = true;
     }
     f.aimX = aimX;
     f.aimY = aimY;
@@ -347,7 +361,8 @@ export class GameRoom {
     }));
     return {
       x: f.x,
-      y: f.y,
+      // Body center Y so hooks like steerTowards(ctx.snapshot.enemy) aim at chest instead of floor!
+      y: f.y - FIGHTER_BODY_HEIGHT / 2,
       z: Math.round(f.z),
       elevation: f.elevation,
       hp: f.hp,
@@ -562,12 +577,131 @@ export class GameRoom {
 
     if (actualHpDmg > 0) {
       target.hurtAnimTimer = 0.24;
+      this.spawnFloatingText(
+        target.x + (Math.random() - 0.5) * 20,
+        target.y - FIGHTER_BODY_HEIGHT - 8,
+        `-${Math.round(actualHpDmg)}`,
+        rawDamage >= 30 ? "#fbbf24" : "#f8fafc",
+      );
       this.triggerPassive(target, "ON_DAMAGED");
       if (target.hp / target.maxHp < LOW_HP_TRIGGER_RATIO) {
         this.triggerPassive(target, "ON_LOW_HP");
       }
     }
     return actualHpDmg + blocked;
+  }
+
+  private spawnFloatingText(x: number, y: number, text: string, color: string): void {
+    if (!this.world.floatingTexts) this.world.floatingTexts = [];
+    this.world.floatingTexts.push({
+      id: `ft_${this.world.nextEntityId++}`,
+      x,
+      y,
+      text,
+      color,
+      age: 0,
+      duration: 0.65,
+    });
+    if (this.world.floatingTexts.length > 24) {
+      this.world.floatingTexts.shift();
+    }
+  }
+
+  private isMeleeFighter(f: FighterEntity): boolean {
+    const n = f.name.toLowerCase();
+    return (
+      n.includes("ronin") ||
+      n.includes("blade") ||
+      n.includes("vanguard") ||
+      n.includes("iron") ||
+      n.includes("crimson") ||
+      n.includes("hunter") ||
+      n.includes("monk") ||
+      n.includes("thunder") ||
+      n.includes("knight") ||
+      n.includes("warrior") ||
+      n.includes("striker")
+    );
+  }
+
+  private performBasicAttack(f: FighterEntity): void {
+    f.basicAttackCooldown = BASIC_ATTACK_COOLDOWN_SEC;
+    f.attackAnimTimer = 0.24;
+    const enemy = this.world.fighters[otherSlot(f.slot)];
+    const bodyY = f.y - FIGHTER_BODY_HEIGHT / 2;
+
+    if (this.isMeleeFighter(f)) {
+      if (!this.world.slashes) this.world.slashes = [];
+      this.world.slashes.push({
+        id: `sl_${this.world.nextEntityId++}`,
+        ownerSlot: f.slot,
+        x: f.x + f.facing * 24,
+        y: bodyY,
+        facing: f.facing,
+        radius: 68,
+        color: f.color,
+        age: 0,
+        duration: 0.19,
+      });
+
+      const reachX = f.x + f.facing * (BASIC_ATTACK_MELEE_RANGE * 0.55);
+      const eBodyY = enemy.y - FIGHTER_BODY_HEIGHT / 2;
+      if (
+        Physics.circlesOverlap(
+          reachX,
+          bodyY,
+          BASIC_ATTACK_MELEE_RANGE * 0.55,
+          enemy.x,
+          eBodyY,
+          FIGHTER_BODY_HEIGHT / 2,
+        )
+      ) {
+        const dmg = this.dealDamageToFighter(
+          f,
+          enemy,
+          BASIC_ATTACK_MELEE_DAMAGE,
+          f.x,
+          bodyY,
+          [{ type: "KNOCKBACK", force: 115 }],
+          true,
+        );
+        if (dmg > 0) f.stats.hitsLanded += 1;
+      }
+
+      for (const s of this.world.summons) {
+        if (s.ownerSlot === f.slot) continue;
+        if (Physics.circlesOverlap(reachX, bodyY, BASIC_ATTACK_MELEE_RANGE * 0.55, s.x, s.y, s.radius)) {
+          this.dealDamageToSummon(f, s, BASIC_ATTACK_MELEE_DAMAGE, f.x, bodyY, [{ type: "KNOCKBACK", force: 115 }]);
+        }
+      }
+    } else {
+      // Ranged basic attack: fast zero-mana energy bolt straight along facing
+      this.world.projectiles.push({
+        id: `ba_${this.world.nextEntityId++}`,
+        ownerSlot: f.slot,
+        slot: 0,
+        castId: `ba_${this.castSeq++}`,
+        x: f.x + f.facing * (f.radius + 10),
+        y: bodyY,
+        z: f.elevation,
+        vx: f.facing * BASIC_ATTACK_RANGED_SPEED,
+        vy: 0,
+        angle: f.facing === 1 ? 0 : Math.PI,
+        speed: BASIC_ATTACK_RANGED_SPEED,
+        radius: 8,
+        damage: BASIC_ATTACK_RANGED_DAMAGE,
+        color: f.color,
+        age: 0,
+        maxDuration: BASIC_ATTACK_RANGED_DURATION,
+        homing: false,
+        piercing: false,
+        wallPass: false,
+        splitCount: 1,
+        hasHooks: false,
+        effects: [],
+        hitTargets: new Set(),
+      });
+    }
   }
 
   private dealDamageToSummon(
@@ -629,7 +763,17 @@ export class GameRoom {
         hitTargets: new Set(),
       });
     } else if (skill.type === "AOE_ZONE") {
-      const target = ArenaMap.clampDistance(f.x, f.y, aimX, aimY, AOE_MAX_CAST_RANGE);
+      // Smart keyboard-friendly AoE placement: if enemy is ahead within cast range, snap near enemy so AoE never overshoots point-blank targets!
+      const enemy = this.world.fighters[otherSlot(f.slot)];
+      let tx = aimX;
+      let ty = aimY;
+      const dxEnemy = enemy.x - f.x;
+      const enemyAhead = dxEnemy * f.facing > -20 && Math.hypot(dxEnemy, enemy.y - f.y) <= AOE_MAX_CAST_RANGE;
+      if (enemyAhead && Math.abs(aimY - bodyY) <= 40) {
+        tx = enemy.x;
+        ty = enemy.y - FIGHTER_BODY_HEIGHT / 2;
+      }
+      const target = ArenaMap.clampDistance(f.x, bodyY, tx, ty, AOE_MAX_CAST_RANGE);
       const clamped = ArenaMap.clampToArena(target.x, target.y, 10);
       const isBurst = skill.duration <= AOE_BURST_THRESHOLD_SEC;
       const totalPulses = isBurst ? 1 : Math.max(1, Math.round(skill.duration / AOE_PULSE_INTERVAL_SEC));
@@ -784,6 +928,7 @@ export class GameRoom {
 
         f.attackAnimTimer = Math.max(0, f.attackAnimTimer - dt);
         f.hurtAnimTimer = Math.max(0, f.hurtAnimTimer - dt);
+        f.basicAttackCooldown = Math.max(0, f.basicAttackCooldown - dt);
 
         const wasStunned = f.stunTimer > 0;
         f.stunTimer = Math.max(0, f.stunTimer - dt);
@@ -885,6 +1030,17 @@ export class GameRoom {
             f.mana -= skill.cost.mana;
             f.cooldowns[reqSlot] = skill.cost.cooldown;
             const castId = `c_${this.castSeq++}`;
+            // Instant cast feedback ring so players always see skills fire right when pressed
+            this.world.vfx.push({
+              id: `vc_${this.world.nextEntityId++}`,
+              x: f.x,
+              y: f.y - FIGHTER_BODY_HEIGHT / 2,
+              radius: 28,
+              color: skill.color,
+              age: 0,
+              duration: 0.18,
+              kind: "ring",
+            });
             if (skill.cost.castTime <= 0.001) {
               this.spawnSkillEntity(f, reqSlot, castId, f.aimX, f.aimY);
               this.triggerPassive(f, "ON_SKILL_CAST");
@@ -909,6 +1065,14 @@ export class GameRoom {
               f.castAimY = f.aimY;
             }
           }
+        }
+
+        // Zero-mana basic attack (key A / J / X)
+        if (!stunned && !f.dash && f.pendingBasicAttack && f.basicAttackCooldown <= 0 && f.castTimer === 0) {
+          f.pendingBasicAttack = false;
+          this.performBasicAttack(f);
+        } else if (f.pendingBasicAttack && f.basicAttackCooldown > 0) {
+          f.pendingBasicAttack = false;
         }
       }
 
@@ -1330,9 +1494,20 @@ export class GameRoom {
         }
       }
 
-      // VFX aging
+      // VFX, slashes & floating damage text aging
       for (const v of this.world.vfx) v.age += dt;
       this.world.vfx = this.world.vfx.filter((v) => v.age < v.duration);
+      if (this.world.slashes) {
+        for (const sl of this.world.slashes) sl.age += dt;
+        this.world.slashes = this.world.slashes.filter((sl) => sl.age < sl.duration);
+      }
+      if (this.world.floatingTexts) {
+        for (const ft of this.world.floatingTexts) {
+          ft.age += dt;
+          ft.y -= 42 * dt;
+        }
+        this.world.floatingTexts = this.world.floatingTexts.filter((ft) => ft.age < ft.duration);
+      }
 
       // Check match end conditions (PvP only)
       if (this.mode === "PVP") {
@@ -1524,6 +1699,24 @@ export class GameRoom {
         color: v.color,
         alpha: clamp(1 - v.age / v.duration, 0, 1),
         kind: v.kind,
+      })),
+      slashes: (this.world.slashes ?? []).map((sl) => ({
+        id: sl.id,
+        ownerSlot: sl.ownerSlot,
+        x: sl.x,
+        y: sl.y,
+        facing: sl.facing,
+        radius: sl.radius,
+        color: sl.color,
+        alpha: clamp(1 - sl.age / sl.duration, 0, 1),
+      })),
+      floatingTexts: (this.world.floatingTexts ?? []).map((ft) => ({
+        id: ft.id,
+        x: ft.x,
+        y: ft.y,
+        text: ft.text,
+        color: ft.color,
+        alpha: clamp(1 - ft.age / ft.duration, 0, 1),
       })),
       cpuWarning: this.cpuWarning,
     };

@@ -4,8 +4,10 @@ export function getFighterAvatarUrl(name: string): string | null {
   const n = name.toLowerCase();
   if (n.includes("arcane") || n.includes("weaver")) return "/assets/arcane-weaver.jpg";
   if (n.includes("iron") || n.includes("vanguard")) return "/assets/iron-vanguard.jpg";
+  if (n.includes("blade") || n.includes("ronin")) return "/assets/blade-ronin.jpg";
   if (n.includes("crimson") || n.includes("hunter")) return "/assets/crimson-hunter.jpg";
   if (n.includes("frost") || n.includes("tactician")) return "/assets/frost-tactician.jpg";
+  if (n.includes("thunder") || n.includes("monk")) return "/assets/thunder-monk.jpg";
   return null;
 }
 

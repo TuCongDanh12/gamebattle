@@ -31,6 +31,7 @@ function makeFighter(slot: "coder1" | "coder2", x: number, y: number): FighterEn
     dropThroughTimer: 0,
     attackAnimTimer: 0,
     hurtAnimTimer: 0,
+    basicAttackCooldown: 0,
     aimX: x + 100,
     aimY: y,
     aimAngle: 0,
@@ -80,6 +81,7 @@ function makeFighter(slot: "coder1" | "coder2", x: number, y: number): FighterEn
     input: { seq: 0, moveX: 0, moveY: 0, aimX: x + 100, aimY: y, castSlot: null },
     pendingCastSlot: null,
     pendingJump: false,
+    pendingBasicAttack: false,
   };
 }
 

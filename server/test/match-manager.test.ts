@@ -82,7 +82,7 @@ describe("MatchManager & Express Integration", () => {
       const listAfterBad = (await (
         await fetch(`${baseUrl}/api/fighters`, { headers: { Authorization: `Bearer ${t1}` } })
       ).json()) as { fighters: { id: string }[] };
-      assert.equal(listAfterBad.fighters.length, 2);
+      assert.equal(listAfterBad.fighters.length, 3);
 
       // Duplicate login in Lobby kicks old socket
       const kickedP = waitForEvent<{ reason: string }>(c1, "session:kicked");

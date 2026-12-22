@@ -40,6 +40,7 @@ export default function BattleArena({
   });
   const pendingCastRef = useRef<SkillSlot | null>(null);
   const pendingJumpRef = useRef<boolean>(false);
+  const pendingBasicRef = useRef<boolean>(false);
   const seqRef = useRef(0);
   const [dummyMoving, setDummyMoving] = useState(Boolean(matchStart.dummyMoving));
 
@@ -98,6 +99,12 @@ export default function BattleArena({
       pendingCastRef.current = null;
       const jump = pendingJumpRef.current;
       pendingJumpRef.current = false;
+      const basicAttack =
+        pendingBasicRef.current ||
+        keys.has("KeyA") ||
+        keys.has("KeyJ") ||
+        keys.has("KeyX");
+      pendingBasicRef.current = false;
       seqRef.current += 1;
 
       // Pure keyboard aiming: cast straight along character facing direction (zero mouse dependency)
@@ -112,6 +119,7 @@ export default function BattleArena({
         aimY,
         castSlot,
         jump,
+        basicAttack,
       });
     };
 
@@ -120,11 +128,16 @@ export default function BattleArena({
         e.preventDefault();
       }
       keysRef.current.add(e.code);
+      const lowKey = e.key.toLowerCase();
+      // Support Vietnamese Telex IME (e.g. "w" -> "ư") so W always fires on a single tap!
       if (!e.repeat) {
-        if (e.code === "KeyQ") pendingCastRef.current = 0;
-        if (e.code === "KeyW") pendingCastRef.current = 1;
-        if (e.code === "KeyE") pendingCastRef.current = 2;
-        if (e.code === "KeyR") pendingCastRef.current = 3;
+        if (e.code === "KeyQ" || lowKey === "q") pendingCastRef.current = 0;
+        if (e.code === "KeyW" || lowKey === "w" || lowKey === "ư") pendingCastRef.current = 1;
+        if (e.code === "KeyE" || lowKey === "e" || lowKey === "ê") pendingCastRef.current = 2;
+        if (e.code === "KeyR" || lowKey === "r") pendingCastRef.current = 3;
+        if (e.code === "KeyA" || e.code === "KeyJ" || e.code === "KeyX" || lowKey === "a" || lowKey === "â") {
+          pendingBasicRef.current = true;
+        }
         if (e.code === "Space" || e.code === "ArrowUp") pendingJumpRef.current = true;
       }
     };
@@ -340,15 +353,15 @@ export default function BattleArena({
                 {selfF.passiveCooldown <= 0 ? "SẴN SÀNG" : `Hồi ${selfF.passiveCooldown.toFixed(1)}s`}
               </div>
             </div>
-            <div className="hud-skill" style={{ minWidth: 132, borderTop: "3px solid #38bdf8" }}>
-              <div style={{ fontSize: 10, color: "#38bdf8", fontWeight: 700 }}>
-                DI CHUYỂN
+            <div className="hud-skill" style={{ minWidth: 165, borderTop: "3px solid #f59e0b" }}>
+              <div style={{ fontSize: 10, color: "#fbbf24", fontWeight: 700 }}>
+                A • ĐÁNH THƯỜNG (0 MP)
               </div>
-              <div className="mono" style={{ fontSize: 12, fontWeight: 700, marginTop: 2 }}>
+              <div className="mono" style={{ fontSize: 11, fontWeight: 700, marginTop: 2 }}>
                 ← → | ↑/Space: Nhảy
               </div>
               <div className="mono" style={{ fontSize: 10, color: "var(--muted)" }}>
-                ↓: Tụt bậc | QWER: Chiêu theo hướng
+                ↓: Tụt bậc | QWER: Chiêu
               </div>
             </div>
           </>

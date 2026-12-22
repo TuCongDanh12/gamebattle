@@ -65,11 +65,11 @@ describe("SupabaseFighterStorage", () => {
     await store.ensureInitialized();
 
     const c1List = await store.listFighters("coder1");
-    assert.equal(c1List.fighters.length, 2);
+    assert.equal(c1List.fighters.length, 3);
     assert.equal(c1List.activeId, "starter");
 
     const c2List = await store.listFighters("coder2");
-    assert.equal(c2List.fighters.length, 2);
+    assert.equal(c2List.fighters.length, 3);
 
     const created = await store.createFighter("coder1", "Cloud Sniper", "// v1");
     assert.equal(created.displayName, "Cloud Sniper");

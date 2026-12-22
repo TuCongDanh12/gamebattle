@@ -62,7 +62,7 @@ export class CanvasRenderer {
     mySlot: UserSlot | "SPECTATOR",
     now: number,
   ): void {
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     ctx.clearRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
     // 1. Scenic pixel-art sky, clouds, mountains, waterfalls & forest backdrop
@@ -268,6 +268,44 @@ export class CanvasRenderer {
       ctx.lineTo(tipX - selfF.facing * 9, sy + 6);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
+    }
+
+    // Melee crescent slash arcs
+    for (const sl of st.slashes ?? []) {
+      ctx.save();
+      ctx.translate(sl.x, sl.y);
+      ctx.scale(sl.facing, 1);
+      ctx.globalAlpha = sl.alpha;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 10 * sl.alpha;
+      ctx.lineCap = "round";
+      ctx.shadowColor = sl.color;
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(-8, 0, sl.radius * (1.05 - sl.alpha * 0.15), -1.1, 1.05);
+      ctx.stroke();
+
+      ctx.strokeStyle = sl.color;
+      ctx.lineWidth = 18 * sl.alpha;
+      ctx.globalAlpha = sl.alpha * 0.55;
+      ctx.beginPath();
+      ctx.arc(-8, 0, sl.radius * (1.02 - sl.alpha * 0.15), -1.05, 0.95);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Floating damage numbers
+    for (const ft of st.floatingTexts ?? []) {
+      ctx.save();
+      ctx.globalAlpha = ft.alpha;
+      ctx.font = "900 18px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.strokeStyle = "#090d16";
+      ctx.lineWidth = 4;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
       ctx.restore();
     }
 

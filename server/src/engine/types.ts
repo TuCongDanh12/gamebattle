@@ -48,6 +48,7 @@ export interface FighterEntity {
   dropThroughTimer: number;
   attackAnimTimer: number;
   hurtAnimTimer: number;
+  basicAttackCooldown: number;
   aimX: number;
   aimY: number;
   aimAngle: number;
@@ -93,6 +94,7 @@ export interface FighterEntity {
   input: BattleInputPayload;
   pendingCastSlot: SkillSlot | null;
   pendingJump: boolean;
+  pendingBasicAttack: boolean;
   isDummy?: boolean;
   dummyRespawnTimer?: number;
   dummyDir?: 1 | -1;
@@ -199,6 +201,28 @@ export interface VfxEntity {
   kind: VfxKind;
 }
 
+export interface SlashEntity {
+  id: string;
+  ownerSlot: UserSlot;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  radius: number;
+  color: string;
+  age: number;
+  duration: number;
+}
+
+export interface FloatingTextEntity {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  age: number;
+  duration: number;
+}
+
 export interface EngineWorldState {
   fighters: Record<UserSlot, FighterEntity>;
   projectiles: ProjectileEntity[];
@@ -206,6 +230,8 @@ export interface EngineWorldState {
   traps: TrapEntity[];
   summons: SummonEntity[];
   vfx: VfxEntity[];
+  slashes?: SlashEntity[];
+  floatingTexts?: FloatingTextEntity[];
   nextEntityId: number;
 }
 

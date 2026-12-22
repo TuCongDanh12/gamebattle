@@ -213,6 +213,7 @@ export interface BattleInputPayload {
   aimY: number;
   castSlot: SkillSlot | null;
   jump?: boolean;
+  basicAttack?: boolean;
 }
 
 export interface PublicSkillMeta {
@@ -361,6 +362,26 @@ export interface RenderCpuWarning {
   untilTime: number;
 }
 
+export interface RenderSlash {
+  id: string;
+  ownerSlot: UserSlot;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  radius: number;
+  color: string;
+  alpha: number;
+}
+
+export interface RenderFloatingText {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  alpha: number;
+}
+
 export interface RenderState {
   tick: number;
   serverTime: number;
@@ -379,6 +400,8 @@ export interface RenderState {
   traps: RenderTrap[];
   summons: RenderSummon[];
   vfx: RenderVfx[];
+  slashes?: RenderSlash[];
+  floatingTexts?: RenderFloatingText[];
   cpuWarning: RenderCpuWarning | null;
 }
 

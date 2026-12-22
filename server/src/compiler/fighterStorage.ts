@@ -184,15 +184,15 @@ export function getDefaultRosterTemplates(slot: UserSlot): { id: string; display
     return [
       {
         id: "starter",
-        displayName: "Arcane Weaver (Mẫu)",
+        displayName: "Arcane Weaver",
         code: getStarterTemplate("coder1"),
       },
       {
         id: "iron-vanguard",
-        displayName: "Iron Vanguard (Mẫu)",
+        displayName: "Iron Vanguard",
         code: `import { defineSkill, defineFighter } from "@arena/sdk";
 
-// Mẫu mặc định #2 Coder 1 (Đấu sĩ chống chịu) — tự do chỉnh sửa hoặc nhân bản!
+// Mẫu mặc định #2 Coder 1 (Đấu sĩ chống chịu)
 const shieldLance = defineSkill({
   name: "Shield Lance",
   type: "PROJECTILE",
@@ -211,8 +211,8 @@ const quakeField = defineSkill({
   color: "#f59e0b",
   damage: 44,
   radius: 105,
-  delay: 0.55,
-  duration: 1.2,
+  delay: 0.45,
+  duration: 1.0,
   effects: [{ type: "SLOW", ratio: 0.35, duration: 1.4 }],
 });
 
@@ -220,7 +220,7 @@ const vanguardCharge = defineSkill({
   name: "Vanguard Charge",
   type: "DASH",
   color: "#34d399",
-  distance: 175,
+  distance: 185,
   iFrameDuration: 0.16,
   damage: 26,
   effects: [{ type: "STUN", duration: 0.5 }],
@@ -248,21 +248,93 @@ export default defineFighter({
 });
 `,
       },
+      {
+        id: "blade-ronin",
+        displayName: "Blade Ronin",
+        code: `import { defineSkill, defineFighter } from "@arena/sdk";
+
+// Nhân vật cận chiến #3 của Coder 1 — Kiếm sĩ Blade Ronin
+const flashCut = defineSkill({
+  name: "Flash Cut",
+  type: "DASH",
+  color: "#06b6d4",
+  distance: 225,
+  iFrameDuration: 0.2,
+  damage: 30,
+  effects: [{ type: "LIFESTEAL", ratio: 0.25 }],
+  hooks: {
+    onHit(ctx) {
+      ctx.cmd.addMark("bleed", 3.5);
+      ctx.cmd.spawnVfx({ x: ctx.snapshot.enemy.x, y: ctx.snapshot.enemy.y, radius: 34, color: "#06b6d4", duration: 0.22, kind: "burst" });
+    },
+  },
+});
+
+const bladeStorm = defineSkill({
+  name: "Blade Storm",
+  type: "AOE_ZONE",
+  color: "#38bdf8",
+  damage: 52,
+  radius: 105,
+  delay: 0.35,
+  duration: 0.6,
+  effects: [{ type: "SLOW", ratio: 0.35, duration: 1.2 }],
+  hooks: {
+    onHit(ctx) {
+      ctx.cmd.consumeMark("bleed", "BONUS_DAMAGE");
+    },
+  },
+});
+
+const windSlash = defineSkill({
+  name: "Wind Slash",
+  type: "PROJECTILE",
+  color: "#e0f2fe",
+  damage: 24,
+  speed: 780,
+  radius: 14,
+  maxDuration: 0.9,
+  piercing: true,
+  effects: [{ type: "KNOCKBACK", force: 160 }],
+});
+
+const ironParry = defineSkill({
+  name: "Iron Parry",
+  type: "SHIELD",
+  color: "#93c5fd",
+  absorb: 85,
+  duration: 2.2,
+});
+
+export default defineFighter({
+  name: "Blade Ronin",
+  color: "#06b6d4",
+  stats: { hp: 46, speed: 36, manaRegen: 18 },
+  skills: [flashCut, bladeStorm, windSlash, ironParry],
+  passive: {
+    name: "Keen Edge",
+    trigger: "ON_HIT",
+    cooldown: 4,
+    action: { type: "BONUS_DAMAGE", amount: 10 },
+  },
+});
+`,
+      },
     ];
   }
 
   return [
     {
       id: "starter",
-      displayName: "Crimson Hunter (Mẫu)",
+      displayName: "Crimson Hunter",
       code: getStarterTemplate("coder2"),
     },
     {
       id: "frost-tactician",
-      displayName: "Frost Tactician (Mẫu)",
+      displayName: "Frost Tactician",
       code: `import { defineSkill, defineFighter } from "@arena/sdk";
 
-// Mẫu mặc định #2 Coder 2 (Xạ thủ kiểm soát băng) — tự do chỉnh sửa hoặc nhân bản!
+// Mẫu mặc định #2 Coder 2 (Xạ thủ kiểm soát băng)
 const frostNeedle = defineSkill({
   name: "Frost Needle",
   type: "PROJECTILE",
@@ -282,8 +354,8 @@ const blizzardRing = defineSkill({
   color: "#818cf8",
   damage: 46,
   radius: 95,
-  delay: 0.7,
-  duration: 1.0,
+  delay: 0.55,
+  duration: 0.9,
   effects: [{ type: "STUN", duration: 0.55 }],
 });
 
@@ -316,6 +388,77 @@ export default defineFighter({
     trigger: "ON_DAMAGED",
     cooldown: 9,
     action: { type: "SHIELD", amount: 30, duration: 2.5 },
+  },
+});
+`,
+    },
+    {
+      id: "thunder-monk",
+      displayName: "Thunder Monk",
+      code: `import { defineSkill, defineFighter } from "@arena/sdk";
+
+// Nhân vật cận chiến #3 của Coder 2 — Võ sĩ sét Thunder Monk
+const thunderStep = defineSkill({
+  name: "Thunder Step",
+  type: "DASH",
+  color: "#f59e0b",
+  distance: 230,
+  iFrameDuration: 0.16,
+  damage: 28,
+  effects: [{ type: "STUN", duration: 0.5 }],
+  hooks: {
+    onHit(ctx) {
+      ctx.cmd.addMark("static", 3.5);
+      ctx.cmd.spawnVfx({ x: ctx.snapshot.enemy.x, y: ctx.snapshot.enemy.y, radius: 36, color: "#fbbf24", duration: 0.22, kind: "ring" });
+    },
+  },
+});
+
+const palmQuake = defineSkill({
+  name: "Palm Quake",
+  type: "AOE_ZONE",
+  color: "#fbbf24",
+  damage: 54,
+  radius: 100,
+  delay: 0.35,
+  duration: 0.1,
+  effects: [{ type: "KNOCKBACK", force: 240 }],
+  hooks: {
+    onHit(ctx) {
+      ctx.cmd.consumeMark("static", "BONUS_DAMAGE");
+    },
+  },
+});
+
+const lightningTrap = defineSkill({
+  name: "Volt Seal",
+  type: "TRAP",
+  color: "#facc15",
+  damage: 36,
+  radius: 50,
+  maxActive: 2,
+  duration: 12,
+  effects: [{ type: "STUN", duration: 0.6 }],
+});
+
+const chiBarrier = defineSkill({
+  name: "Chi Barrier",
+  type: "SHIELD",
+  color: "#fde68a",
+  absorb: 80,
+  duration: 2.5,
+});
+
+export default defineFighter({
+  name: "Thunder Monk",
+  color: "#f59e0b",
+  stats: { hp: 48, speed: 34, manaRegen: 18 },
+  skills: [thunderStep, palmQuake, lightningTrap, chiBarrier],
+  passive: {
+    name: "Static Rush",
+    trigger: "ON_SKILL_CAST",
+    cooldown: 6,
+    action: { type: "SPEED_BOOST", ratio: 0.25, duration: 2.0 },
   },
 });
 `,

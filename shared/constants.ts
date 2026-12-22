@@ -119,6 +119,13 @@ export const STEP_UP_TOLERANCE = 10;
 export const PROJECTILE_HEIGHT_HIT_TOLERANCE = 26;
 export const HIGH_GROUND_DAMAGE_BONUS = 0.15;
 
+export const BASIC_ATTACK_COOLDOWN_SEC = 0.34;
+export const BASIC_ATTACK_MELEE_RANGE = 105;
+export const BASIC_ATTACK_MELEE_DAMAGE = 14;
+export const BASIC_ATTACK_RANGED_DAMAGE = 11;
+export const BASIC_ATTACK_RANGED_SPEED = 800;
+export const BASIC_ATTACK_RANGED_DURATION = 0.72;
+
 export const SKILL_HOTKEYS: readonly string[] = Object.freeze(["Q", "W", "E", "R"]);
 
 export const HARD_CAPS = Object.freeze({

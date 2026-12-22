@@ -3,13 +3,18 @@
   "fighters": [
     {
       "id": "starter",
-      "displayName": "Crimson Hunter (Mẫu)",
+      "displayName": "Crimson Hunter",
       "lastSavedAt": "2026-12-22T09:34:16.530Z"
     },
     {
       "id": "frost-tactician",
-      "displayName": "Frost Tactician (Mẫu)",
+      "displayName": "Frost Tactician",
       "lastSavedAt": "2026-12-22T09:40:00.000Z"
+    },
+    {
+      "id": "thunder-monk",
+      "displayName": "Thunder Monk",
+      "lastSavedAt": "2026-12-22T10:55:00.000Z"
     }
   ]
 }

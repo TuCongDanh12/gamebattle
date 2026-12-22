@@ -1,32 +1,72 @@
 import type { RenderFighter } from "@arena/shared";
+import { getFighterAvatarUrl } from "./avatarMap";
 
-type Archetype = "arcane" | "vanguard" | "crimson" | "frost" | "dummy" | "custom";
+type Archetype =
+  | "arcane"
+  | "vanguard"
+  | "ronin"
+  | "crimson"
+  | "frost"
+  | "monk"
+  | "dummy"
+  | "custom";
 
 function detectArchetype(f: RenderFighter): Archetype {
   if (f.isDummy) return "dummy";
   const n = f.name.toLowerCase();
   if (n.includes("arcane") || n.includes("weaver")) return "arcane";
   if (n.includes("iron") || n.includes("vanguard")) return "vanguard";
+  if (n.includes("blade") || n.includes("ronin")) return "ronin";
   if (n.includes("crimson") || n.includes("hunter")) return "crimson";
   if (n.includes("frost") || n.includes("tactician")) return "frost";
+  if (n.includes("thunder") || n.includes("monk")) return "monk";
   return "custom";
 }
 
-function px(
+const headImgCache = new Map<string, HTMLImageElement>();
+
+function getHeadPortrait(name: string): HTMLImageElement | null {
+  const url = getFighterAvatarUrl(name);
+  if (!url || typeof Image === "undefined") return null;
+  let img = headImgCache.get(url);
+  if (!img) {
+    img = new Image();
+    img.src = url;
+    headImgCache.set(url, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+function drawCapsuleLimb(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  width: number,
   color: string,
+  outline = "#090d16",
 ): void {
-  ctx.fillStyle = color;
-  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = width + 3.5;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
 }
 
 /**
- * Crisp articulated pixel-art full-body sprite renderer (Rivals of Aether style).
- * Origin (fx, fy) is the character's feet touching the stone floor/platform.
+ * Smooth cel-shaded / painterly full-body articulated character renderer (NO blocky pixels!).
+ * Origin (fx, fy) is the character's feet touching the stone floor or platform.
  */
 export function drawAnimatedCharacter(
   ctx: CanvasRenderingContext2D,
@@ -39,226 +79,389 @@ export function drawAnimatedCharacter(
   const t = nowMs * 0.001;
   const facing = f.facing || (f.slot === "coder1" ? 1 : -1);
 
-  // Animation phase math
-  const runCycle = Math.sin(t * 15);
-  const runCycleCos = Math.cos(t * 15);
-  const idleBob = Math.sin(t * 4.5) * 1.8;
-  const capeWave = Math.sin(t * (f.animState === "run" ? 16 : 6)) * 4;
+  const runSin = Math.sin(t * 14);
+  const runCos = Math.cos(t * 14);
+  const idleBob = Math.sin(t * 4.2) * 2.2;
+  const capeSway = Math.sin(t * (f.animState === "run" ? 15 : 4.5)) * 7;
 
-  let bobY = 0;
+  let bodyY = 0;
   let tilt = 0;
-  let leftLegX = -7;
-  let rightLegX = 3;
-  let leftLegY = 0;
-  let rightLegY = 0;
-  let armRaise = 0;
+  let lKneeX = -6;
+  let lKneeY = -14;
+  let lFootX = -9;
+  let lFootY = -2;
+  let rKneeX = 6;
+  let rKneeY = -14;
+  let rFootX = 8;
+  let rFootY = -2;
+  let armSwing = 0;
+  let weaponAngle = -0.25;
   let scaleX = 1;
   let scaleY = 1;
 
   if (f.animState === "idle") {
-    bobY = idleBob;
+    bodyY = idleBob;
+    weaponAngle = -0.3 + Math.sin(t * 3.5) * 0.08;
   } else if (f.animState === "run") {
-    bobY = -Math.abs(runCycle) * 4;
-    tilt = 0.14;
-    leftLegX = -7 + runCycle * 8;
-    rightLegX = 2 - runCycle * 8;
-    leftLegY = runCycle > 0 ? -3 : 0;
-    rightLegY = runCycle < 0 ? -3 : 0;
-    armRaise = runCycleCos * 3;
-  } else if (f.animState === "jump") {
-    scaleX = 0.9;
-    scaleY = 1.1;
-    leftLegY = -5;
-    rightLegY = -2;
-    leftLegX = -6;
-    rightLegX = 3;
-    armRaise = -8;
-  } else if (f.animState === "fall") {
-    scaleX = 1.06;
-    scaleY = 0.95;
-    leftLegY = -3;
-    rightLegY = -6;
-    armRaise = -5;
-  } else if (f.animState === "attack") {
+    bodyY = -Math.abs(runSin) * 5;
     tilt = 0.22;
-    bobY = -2;
-    leftLegX = -9;
-    rightLegX = 6;
-    armRaise = -10;
-    scaleX = 1.08;
+    lKneeX = runSin * 11;
+    lFootX = runSin * 15 - (runCos > 0 ? 4 : 0);
+    lFootY = runSin > 0 ? -7 : -2;
+    rKneeX = -runSin * 11;
+    rFootX = -runSin * 15 + (runCos < 0 ? 4 : 0);
+    rFootY = runSin < 0 ? -7 : -2;
+    armSwing = -runSin * 11;
+    weaponAngle = -0.55 + runCos * 0.16;
+  } else if (f.animState === "jump") {
+    scaleX = 0.94;
+    scaleY = 1.08;
+    lKneeX = 7;
+    lKneeY = -18;
+    lFootX = -3;
+    lFootY = -8;
+    rKneeX = -4;
+    rKneeY = -15;
+    rFootX = -10;
+    rFootY = -4;
+    armSwing = -10;
+    weaponAngle = -0.9;
+  } else if (f.animState === "fall") {
+    scaleX = 1.05;
+    scaleY = 0.95;
+    lKneeX = -6;
+    lFootX = -12;
+    lFootY = -5;
+    rKneeX = 8;
+    rFootX = 13;
+    rFootY = -9;
+    armSwing = -8;
+    weaponAngle = -1.1;
+  } else if (f.animState === "attack") {
+    tilt = 0.28;
+    bodyY = -2;
+    lFootX = -16;
+    rFootX = 15;
+    lKneeX = -9;
+    rKneeX = 11;
+    armSwing = 16;
+    weaponAngle = 0.42;
+    scaleX = 1.06;
     scaleY = 0.96;
   } else if (f.animState === "hurt") {
-    tilt = -0.24;
-    bobY = -3;
-    armRaise = -6;
+    tilt = -0.26;
+    bodyY = -3;
+    armSwing = -9;
+    weaponAngle = -1.2;
   }
 
   ctx.save();
-  // Contact shadow on ground/platform directly beneath feet
-  ctx.fillStyle = "rgba(8, 12, 22, 0.42)";
+  // Soft realistic contact shadow on ground/platform
+  const shadowGrad = ctx.createRadialGradient(fx, fy + 2, 2, fx, fy + 2, f.grounded ? 26 : 16);
+  shadowGrad.addColorStop(0, "rgba(0,0,0,0.48)");
+  shadowGrad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = shadowGrad;
   ctx.beginPath();
-  ctx.ellipse(fx, fy + 2, f.grounded ? 20 : 12, f.grounded ? 5 : 3, 0, 0, Math.PI * 2);
+  ctx.ellipse(fx, fy + 2, f.grounded ? 26 : 16, 7, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.translate(fx, fy);
   ctx.scale(facing * scaleX, scaleY);
   ctx.rotate(tilt);
 
-  if (f.hp <= 0) ctx.globalAlpha = 0.35;
+  if (f.hp <= 0) ctx.globalAlpha = 0.3;
 
-  // Outline palette
-  const outline = f.iframe ? "#ffffff" : f.animState === "hurt" || f.overloaded ? "#fca5a5" : "#0b0f1a";
-
+  // Training Dummy — smooth crafted wooden sparring dummy
   if (arch === "dummy") {
-    // Classic wooden pixel training dummy that wobbles when hurt
-    const wobble = f.animState === "hurt" ? Math.sin(t * 45) * 0.16 : 0;
+    const wobble = f.animState === "hurt" ? Math.sin(t * 48) * 0.14 : 0;
     ctx.rotate(wobble);
-    // Base stand
-    px(ctx, -14, -6, 28, 6, "#5c3d28");
-    px(ctx, -10, -10, 20, 4, "#7c5236");
-    // Post
-    px(ctx, -4, -38, 8, 30, "#6b462e");
+    // Base pedestal
+    ctx.fillStyle = "#5c3d28";
+    ctx.strokeStyle = "#1c1917";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-18, -8, 36, 8, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Wooden post
+    ctx.fillStyle = "#784f32";
+    ctx.fillRect(-5, -56, 10, 50);
     // Crossbar arms
-    px(ctx, -20, -40, 40, 7, "#8f603f");
-    px(ctx, -21, -41, 42, 1, "#1e1b18");
-    // Hay torso
-    px(ctx, -12, -46, 24, 24, "#1e1b18");
-    px(ctx, -10, -44, 20, 20, "#d4a359");
-    px(ctx, -8, -38, 16, 4, "#ef4444"); // painted target ring
-    px(ctx, -4, -39, 8, 6, "#fef3c7");
-    // Head sack
-    px(ctx, -10, -62, 20, 18, "#1e1b18");
-    px(ctx, -8, -60, 16, 14, "#e2b870");
-    px(ctx, -4, -55, 3, 3, "#1e1b18"); // X eyes
-    px(ctx, 2, -55, 3, 3, "#1e1b18");
+    ctx.fillStyle = "#8f613f";
+    ctx.beginPath();
+    ctx.roundRect(-24, -44, 48, 8, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Burlap torso
+    const torsoGrad = ctx.createLinearGradient(-13, -52, 13, -20);
+    torsoGrad.addColorStop(0, "#e2b870");
+    torsoGrad.addColorStop(1, "#a67536");
+    ctx.fillStyle = torsoGrad;
+    ctx.beginPath();
+    ctx.roundRect(-13, -49, 26, 28, 8);
+    ctx.fill();
+    ctx.stroke();
+    // Target bullseye
+    ctx.strokeStyle = "#dc2626";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, -35, 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#dc2626";
+    ctx.beginPath();
+    ctx.arc(0, -35, 3, 0, Math.PI * 2);
+    ctx.fill();
+    // Smooth round burlap head
+    ctx.fillStyle = torsoGrad;
+    ctx.strokeStyle = "#1c1917";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, -60, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // X eyes
+    ctx.strokeStyle = "#1c1917";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-6, -63);
+    ctx.lineTo(-2, -59);
+    ctx.moveTo(-2, -63);
+    ctx.lineTo(-6, -59);
+    ctx.moveTo(2, -63);
+    ctx.lineTo(6, -59);
+    ctx.moveTo(6, -63);
+    ctx.lineTo(2, -59);
+    ctx.stroke();
     ctx.restore();
     return;
   }
 
-  // Palette per fighter archetype
   const pal =
     arch === "arcane"
-      ? { body: "#1d4ed8", accent: "#38bdf8", trim: "#e0f2fe", skin: "#fde68a", cape: "#0284c7", eye: "#67e8f9", boot: "#0f172a" }
+      ? { body: "#1e3a8a", mid: "#0284c7", glow: "#38bdf8", trim: "#e0f2fe", leg: "#0f172a", boot: "#1e293b", cape: "#0369a1" }
       : arch === "vanguard"
-        ? { body: "#334155", accent: "#60a5fa", trim: "#fbbf24", skin: "#cbd5e1", cape: "#1e40af", eye: "#7dd3fc", boot: "#1e293b" }
-        : arch === "crimson"
-          ? { body: "#7f1d1d", accent: "#fb7185", trim: "#fecdd3", skin: "#f1f5f9", cape: "#e11d48", eye: "#fda4af", boot: "#18181b" }
-          : arch === "frost"
-            ? { body: "#312e81", accent: "#a855f7", trim: "#bae6fd", skin: "#e0e7ff", cape: "#6366f1", eye: "#67e8f9", boot: "#0f172a" }
-            : { body: "#1e293b", accent: f.color, trim: "#f8fafc", skin: "#fde68a", cape: f.color, eye: "#fef08a", boot: "#0f172a" };
+        ? { body: "#334155", mid: "#2563eb", glow: "#60a5fa", trim: "#fbbf24", leg: "#1e293b", boot: "#0f172a", cape: "#1e3a8a" }
+        : arch === "ronin"
+          ? { body: "#0f172a", mid: "#0e7490", glow: "#22d3ee", trim: "#e0f2fe", leg: "#1e293b", boot: "#090d16", cape: "#155e75" }
+          : arch === "crimson"
+            ? { body: "#450a0a", mid: "#be123c", glow: "#fb7185", trim: "#fecdd3", leg: "#18181b", boot: "#09090b", cape: "#e11d48" }
+            : arch === "frost"
+              ? { body: "#1e1b4b", mid: "#6d28d9", glow: "#a855f7", trim: "#bae6fd", leg: "#1e1b4b", boot: "#0f172a", cape: "#4f46e5" }
+              : arch === "monk"
+                ? { body: "#451a03", mid: "#b45309", glow: "#fbbf24", trim: "#fef3c7", leg: "#292524", boot: "#1c1917", cape: "#991b1b" }
+                : { body: "#1e293b", mid: f.color, glow: f.color, trim: "#f8fafc", leg: "#0f172a", boot: "#090d16", cape: f.color };
 
-  // 1. Flowing cape / scarf (animated multi-segment behind body)
-  px(ctx, -18, -42 + bobY, 12, 16, outline);
-  px(ctx, -16, -40 + bobY, 10, 12, pal.cape);
-  px(ctx, -26 - Math.abs(capeWave) * 0.4, -36 + bobY + capeWave * 0.6, 12, 11, pal.cape);
-  px(ctx, -32 - Math.abs(capeWave) * 0.6, -32 + bobY + capeWave * 1.1, 8, 7, pal.accent);
+  // 1. Flowing curved bezier cloak / scarf behind body
+  ctx.save();
+  const capeGrad = ctx.createLinearGradient(-4, -46 + bodyY, -34, -10 + bodyY);
+  capeGrad.addColorStop(0, pal.mid);
+  capeGrad.addColorStop(1, pal.cape);
+  ctx.fillStyle = capeGrad;
+  ctx.strokeStyle = "#090d16";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-4, -46 + bodyY);
+  ctx.quadraticCurveTo(-24, -40 + bodyY + capeSway * 0.4, -36 - Math.abs(capeSway) * 0.6, -16 + bodyY + capeSway);
+  ctx.quadraticCurveTo(-22, -12 + bodyY + capeSway * 0.5, -6, -24 + bodyY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 
-  // 2. Back leg & boot
-  px(ctx, leftLegX - 2, -16 + leftLegY, 10, 16, outline);
-  px(ctx, leftLegX, -14 + leftLegY, 6, 9, pal.body);
-  px(ctx, leftLegX, -6 + leftLegY, 9, 6, pal.boot);
+  // 2. Back articulated leg (hip -> knee -> boot)
+  drawCapsuleLimb(ctx, -3, -24 + bodyY, lKneeX, lKneeY + bodyY * 0.3, 8, pal.leg);
+  drawCapsuleLimb(ctx, lKneeX, lKneeY + bodyY * 0.3, lFootX, lFootY, 7, pal.boot);
 
-  // 3. Front leg & boot
-  px(ctx, rightLegX - 2, -16 + rightLegY, 10, 16, outline);
-  px(ctx, rightLegX, -14 + rightLegY, 6, 9, pal.accent);
-  px(ctx, rightLegX, -6 + rightLegY, 9, 6, pal.boot);
+  // 3. Back arm
+  drawCapsuleLimb(ctx, -6, -42 + bodyY, -11 - armSwing * 0.4, -27 + bodyY, 7, pal.body);
 
-  // 4. Chunky pixel torso
-  const torsoW = arch === "vanguard" ? 28 : 22;
-  const torsoX = -torsoW / 2;
-  px(ctx, torsoX - 2, -40 + bobY, torsoW + 4, 28, outline);
-  px(ctx, torsoX, -38 + bobY, torsoW, 24, pal.body);
-  // Chest armor / robe trim
-  px(ctx, torsoX + 2, -36 + bobY, torsoW - 4, 12, pal.accent);
-  px(ctx, torsoX, -20 + bobY, torsoW, 4, pal.trim); // belt
-  if (arch === "vanguard") {
-    // Broad shoulder pauldrons
-    px(ctx, -18, -42 + bobY, 12, 10, outline);
-    px(ctx, -16, -40 + bobY, 8, 6, pal.trim);
-    px(ctx, 6, -42 + bobY, 12, 10, outline);
-    px(ctx, 8, -40 + bobY, 8, 6, pal.trim);
+  // 4. Front articulated leg
+  drawCapsuleLimb(ctx, 3, -24 + bodyY, rKneeX, rKneeY + bodyY * 0.3, 8.5, pal.mid);
+  drawCapsuleLimb(ctx, rKneeX, rKneeY + bodyY * 0.3, rFootX, rFootY, 7.5, pal.boot);
+
+  // 5. Shaded athletic torso / armor cuirass / robe
+  const torsoGrad = ctx.createLinearGradient(-12, -48 + bodyY, 12, -20 + bodyY);
+  torsoGrad.addColorStop(0, pal.mid);
+  torsoGrad.addColorStop(1, pal.body);
+  ctx.fillStyle = torsoGrad;
+  ctx.strokeStyle = f.iframe ? "#ffffff" : "#090d16";
+  ctx.lineWidth = f.iframe ? 3 : 2.2;
+  ctx.beginPath();
+  const tw = arch === "vanguard" ? 14 : arch === "monk" ? 13 : 11;
+  ctx.moveTo(-tw, -46 + bodyY);
+  ctx.lineTo(tw, -46 + bodyY);
+  ctx.quadraticCurveTo(tw - 1, -26 + bodyY, tw - 3, -22 + bodyY);
+  ctx.lineTo(-tw + 3, -22 + bodyY);
+  ctx.quadraticCurveTo(-tw + 1, -26 + bodyY, -tw, -46 + bodyY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Chest trim / sash / golden belt
+  ctx.fillStyle = pal.trim;
+  ctx.fillRect(-tw + 2, -26 + bodyY, (tw - 2) * 2, 4);
+  if (arch === "vanguard" || arch === "ronin") {
+    // Sleek metallic shoulder pauldron
+    const shGrad = ctx.createLinearGradient(-10, -49 + bodyY, 14, -37 + bodyY);
+    shGrad.addColorStop(0, pal.trim);
+    shGrad.addColorStop(1, pal.mid);
+    ctx.fillStyle = shGrad;
+    ctx.beginPath();
+    ctx.ellipse(-9, -45 + bodyY, 9, 6, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
-  // 5. Head / Hood / Helmet
-  const headY = -58 + bobY;
-  px(ctx, -13, headY - 2, 26, 22, outline);
-  if (arch === "vanguard") {
-    // Knight helm + golden crest plume
-    px(ctx, -11, headY, 22, 18, "#64748b");
-    px(ctx, -8, headY + 3, 18, 6, "#0f172a"); // visor slit
-    px(ctx, 0, headY + 4, 9, 4, pal.eye); // glowing eyes
-    px(ctx, -4, headY - 9, 10, 9, pal.trim); // golden plume crest
-    px(ctx, -10, headY - 6, 8, 5, pal.accent);
-  } else if (arch === "crimson") {
-    // Sharp hooded assassin + glowing mask
-    px(ctx, -11, headY, 22, 18, pal.body);
-    px(ctx, -14, headY + 2, 6, 8, pal.body); // hood point
-    px(ctx, -6, headY + 5, 16, 12, "#18181b"); // mask
-    px(ctx, 2, headY + 7, 7, 4, pal.eye); // sharp eyes
-    px(ctx, -8, headY - 4, 18, 5, pal.accent); // hood rim
-  } else if (arch === "frost") {
-    // Crystalline frost crown + visor
-    px(ctx, -11, headY, 22, 18, pal.body);
-    px(ctx, -6, headY + 5, 16, 11, pal.skin);
-    px(ctx, 1, headY + 7, 8, 4, pal.eye);
-    // Ice crown spikes
-    px(ctx, -10, headY - 9, 5, 9, "#67e8f9");
-    px(ctx, -2, headY - 12, 6, 12, "#c084fc");
-    px(ctx, 6, headY - 8, 5, 8, "#67e8f9");
+  // 6. High-detail painted hero portrait smoothly integrated as head/bust!
+  const headR = arch === "vanguard" ? 15 : 14;
+  const headY = -58 + bodyY;
+  const headImg = getHeadPortrait(f.name);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(1, headY, headR, 0, Math.PI * 2);
+  ctx.closePath();
+  if (headImg) {
+    ctx.save();
+    ctx.clip();
+    // Draw portrait facing naturally
+    ctx.drawImage(headImg, 1 - headR, headY - headR, headR * 2, headR * 2);
+    ctx.restore();
   } else {
-    // Hooded arcane mage (or custom hero)
-    px(ctx, -11, headY, 22, 18, pal.body);
-    px(ctx, -15, headY + 2, 6, 7, pal.cape);
-    px(ctx, -6, headY + 4, 15, 12, "#0f172a"); // deep shadow face
-    px(ctx, 1, headY + 8, 4, 4, pal.eye); // twin glowing eyes
-    px(ctx, 7, headY + 8, 3, 4, pal.eye);
-    px(ctx, -9, headY - 5, 18, 5, pal.accent);
+    ctx.fillStyle = pal.mid;
+    ctx.fill();
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath();
+    ctx.arc(6, headY - 1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
   }
+  // Glowing rim ring matching archetype
+  ctx.strokeStyle = f.iframe ? "#ffffff" : f.animState === "hurt" ? "#fca5a5" : pal.glow;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(1, headY, headR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 
-  // 6. Front arm & signature weapon (swings up/forward on attack!)
-  const handX = 11;
-  const handY = -30 + bobY + armRaise;
-  px(ctx, handX - 3, handY - 3, 10, 10, outline);
-  px(ctx, handX - 1, handY - 1, 6, 6, pal.trim);
+  // 7. Front arm & signature gleaming weapon
+  const handX = 11 + armSwing * 0.55;
+  const handY = -32 + bodyY + (f.animState === "attack" ? -3 : 0);
+  drawCapsuleLimb(ctx, 5, -42 + bodyY, handX, handY, 7, pal.mid);
 
-  if (arch === "arcane") {
-    // Glowing arcane staff + floating cyan orb
-    const attackExt = f.animState === "attack" ? 10 : 0;
-    px(ctx, handX + 3, handY - 22, 4, 38, "#78350f");
-    px(ctx, handX + 1 + attackExt * 0.4, handY - 28, 10, 10, "#38bdf8");
-    px(ctx, handX + 3 + attackExt * 0.4, handY - 26, 6, 6, "#e0f2fe");
+  ctx.save();
+  ctx.translate(handX, handY);
+  ctx.rotate(weaponAngle);
+
+  if (arch === "ronin") {
+    // Sleek glowing cyan katana!
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(-10, -2, 12, 4);
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(1, -5, 3, 10);
+    const bladeGrad = ctx.createLinearGradient(4, 0, 44, 0);
+    bladeGrad.addColorStop(0, "#e0f2fe");
+    bladeGrad.addColorStop(1, "#06b6d4");
+    ctx.fillStyle = bladeGrad;
+    ctx.beginPath();
+    ctx.moveTo(4, -2.5);
+    ctx.quadraticCurveTo(28, -4.5, 46, -1);
+    ctx.lineTo(40, 2.5);
+    ctx.lineTo(4, 2.5);
+    ctx.closePath();
+    ctx.fill();
+  } else if (arch === "monk") {
+    // Crackling golden lightning gauntlet!
+    ctx.fillStyle = "#fbbf24";
+    ctx.strokeStyle = "#fef3c7";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(4, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Lightning aura arcs
+    ctx.strokeStyle = "#fef08a";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-2, -6 + Math.sin(t * 25) * 3);
+    ctx.lineTo(8, -11);
+    ctx.lineTo(14, -4 + Math.cos(t * 25) * 3);
+    ctx.stroke();
   } else if (arch === "vanguard") {
-    // Tower shield + sapphire lance
-    const thrust = f.animState === "attack" ? 14 : 0;
-    px(ctx, handX + 2 + thrust, handY - 2, 26, 5, "#60a5fa");
-    px(ctx, handX + 22 + thrust, handY - 5, 8, 11, "#e0f2fe");
-    px(ctx, -19, -36 + bobY, 12, 22, outline);
-    px(ctx, -17, -34 + bobY, 8, 18, "#2563eb");
-    px(ctx, -15, -31 + bobY, 4, 12, "#fbbf24");
+    // Heavy sapphire lance + curved shield aura
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(-14, -2.5, 40, 5);
+    const tipGrad = ctx.createLinearGradient(24, -6, 46, 0);
+    tipGrad.addColorStop(0, "#93c5fd");
+    tipGrad.addColorStop(1, "#ffffff");
+    ctx.fillStyle = tipGrad;
+    ctx.beginPath();
+    ctx.moveTo(22, -7);
+    ctx.lineTo(46, 0);
+    ctx.lineTo(22, 7);
+    ctx.closePath();
+    ctx.fill();
+  } else if (arch === "arcane") {
+    // Tall carved arcane staff + orbiting glowing energy sphere
+    ctx.fillStyle = "#451a03";
+    ctx.fillRect(-3, -34, 5, 48);
+    ctx.fillStyle = "#38bdf8";
+    ctx.shadowColor = "#38bdf8";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(0, -37, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e0f2fe";
+    ctx.beginPath();
+    ctx.arc(-1, -38, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
   } else if (arch === "crimson") {
-    // Twin curved crimson energy daggers
-    const slash = f.animState === "attack" ? 12 : 0;
-    px(ctx, handX + 3 + slash, handY - 4, 18, 4, "#fb7185");
-    px(ctx, handX + 15 + slash, handY - 6, 6, 4, "#ffe4e6");
-    px(ctx, -16, -24 + bobY, 14, 4, "#fb7185");
+    // Curved glowing crimson energy dagger
+    ctx.fillStyle = "#fb7185";
+    ctx.shadowColor = "#e11d48";
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(0, -3);
+    ctx.quadraticCurveTo(18, -8, 28, -2);
+    ctx.lineTo(20, 4);
+    ctx.lineTo(0, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
   } else if (arch === "frost") {
-    // Crystal frost wand + orbiting ice diamond
-    const orbitX = handX + 8 + Math.cos(t * 5) * 6;
-    const orbitY = handY - 22 + Math.sin(t * 5) * 4;
-    px(ctx, handX + 2, handY - 18, 4, 30, "#c084fc");
-    px(ctx, orbitX - 4, orbitY - 4, 8, 8, "#67e8f9");
-    px(ctx, orbitX - 2, orbitY - 2, 4, 4, "#ffffff");
+    // Crystalline frost wand + orbiting ice prism
+    ctx.fillStyle = "#c084fc";
+    ctx.fillRect(-2, -26, 4, 38);
+    ctx.fillStyle = "#67e8f9";
+    ctx.shadowColor = "#a855f7";
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(0, -38);
+    ctx.lineTo(7, -28);
+    ctx.lineTo(0, -20);
+    ctx.lineTo(-7, -28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
   } else {
     // Custom hero energy blade
-    const slash = f.animState === "attack" ? 12 : 0;
-    px(ctx, handX + 2 + slash, handY - 4, 20, 5, pal.accent);
-    px(ctx, handX + 18 + slash, handY - 6, 5, 5, "#ffffff");
+    ctx.fillStyle = pal.glow;
+    ctx.beginPath();
+    ctx.moveTo(0, -3);
+    ctx.lineTo(30, -1);
+    ctx.lineTo(26, 4);
+    ctx.lineTo(0, 3);
+    ctx.closePath();
+    ctx.fill();
   }
+  ctx.restore();
 
-  // White hit-flash overlay on damage
+  // Subtle damage hit-flash
   if (f.animState === "hurt") {
-    ctx.globalAlpha = 0.25;
-    px(ctx, -16, -60 + bobY, 34, 60, "#ffffff");
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(0, -36 + bodyY, 22, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
