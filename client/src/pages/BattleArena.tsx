@@ -80,11 +80,11 @@ export default function BattleArena({
     const emitInput = () => {
       const keys = keysRef.current;
       const moveX: -1 | 0 | 1 =
-        (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
-          (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) as -1 | 0 | 1;
+        ((keys.has("ArrowRight") ? 1 : 0) -
+          (keys.has("ArrowLeft") ? 1 : 0)) as -1 | 0 | 1;
       const moveY: -1 | 0 | 1 =
-        (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) -
-          (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) as -1 | 0 | 1;
+        ((keys.has("ArrowDown") ? 1 : 0) -
+          (keys.has("ArrowUp") ? 1 : 0)) as -1 | 0 | 1;
       const castSlot = pendingCastRef.current;
       pendingCastRef.current = null;
       const jump = pendingJumpRef.current;
@@ -106,9 +106,13 @@ export default function BattleArena({
         e.preventDefault();
       }
       keysRef.current.add(e.code);
-      if (e.code === "KeyQ") pendingCastRef.current = 2;
-      if (e.code === "KeyE") pendingCastRef.current = 3;
-      if (e.code === "Space" && !e.repeat) pendingJumpRef.current = true;
+      if (!e.repeat) {
+        if (e.code === "KeyQ") pendingCastRef.current = 0;
+        if (e.code === "KeyW") pendingCastRef.current = 1;
+        if (e.code === "KeyE") pendingCastRef.current = 2;
+        if (e.code === "KeyR") pendingCastRef.current = 3;
+        if (e.code === "Space") pendingJumpRef.current = true;
+      }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       keysRef.current.delete(e.code);
@@ -267,12 +271,6 @@ export default function BattleArena({
           height={ARENA_HEIGHT}
           className="arena-canvas"
           onMouseMove={(e) => updateAimFromMouse(e.clientX, e.clientY)}
-          onMouseDown={(e) => {
-            if (isSpectator) return;
-            updateAimFromMouse(e.clientX, e.clientY);
-            if (e.button === 0) pendingCastRef.current = 0;
-            if (e.button === 2) pendingCastRef.current = 1;
-          }}
           onContextMenu={(e) => e.preventDefault()}
         />
 
@@ -346,7 +344,7 @@ export default function BattleArena({
                 DI CHUYỂN
               </div>
               <div className="mono" style={{ fontSize: 12, fontWeight: 700, marginTop: 2 }}>
-                ↑ ↓ ← → / WASD
+                ↑ ↓ ← →
               </div>
               <div className="mono" style={{ fontSize: 10, color: "var(--muted)" }}>
                 Space: Nhảy bậc đá
