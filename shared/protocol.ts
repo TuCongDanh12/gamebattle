@@ -269,8 +269,12 @@ export interface RenderFighter {
   x: number;
   y: number;
   z: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
   elevation: number;
   grounded: boolean;
+  animState: "idle" | "run" | "jump" | "fall" | "attack" | "hurt";
   aimAngle: number;
   radius: number;
   hp: number;

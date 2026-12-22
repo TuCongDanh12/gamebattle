@@ -37,9 +37,17 @@ export interface FighterEntity {
   color: string;
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   z: number;
   vz: number;
   elevation: number;
+  facing: 1 | -1;
+  grounded: boolean;
+  jumpsRemaining: number;
+  dropThroughTimer: number;
+  attackAnimTimer: number;
+  hurtAnimTimer: number;
   aimX: number;
   aimY: number;
   aimAngle: number;

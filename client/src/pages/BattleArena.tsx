@@ -111,7 +111,7 @@ export default function BattleArena({
         if (e.code === "KeyW") pendingCastRef.current = 1;
         if (e.code === "KeyE") pendingCastRef.current = 2;
         if (e.code === "KeyR") pendingCastRef.current = 3;
-        if (e.code === "Space") pendingJumpRef.current = true;
+        if (e.code === "Space" || e.code === "ArrowUp") pendingJumpRef.current = true;
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -344,10 +344,10 @@ export default function BattleArena({
                 DI CHUYỂN
               </div>
               <div className="mono" style={{ fontSize: 12, fontWeight: 700, marginTop: 2 }}>
-                ↑ ↓ ← →
+                ← → | ↑/Space: Nhảy
               </div>
               <div className="mono" style={{ fontSize: 10, color: "var(--muted)" }}>
-                Space: Nhảy bậc đá
+                ↓: Tụt bậc | QWER: Chiêu
               </div>
             </div>
           </>

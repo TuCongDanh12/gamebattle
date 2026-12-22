@@ -9,7 +9,9 @@ import {
   DT,
   DUMMY_MAX_HP,
   DUMMY_RESPAWN_SEC,
+  FIGHTER_BODY_HEIGHT,
   FIGHTER_RADIUS,
+  GROUND_Y,
   HIGH_GROUND_DAMAGE_BONUS,
   HOMING_TURN_RATE,
   HOOK_CONSECUTIVE_LIMIT,
@@ -129,11 +131,19 @@ function makeFighterEntity(
     color: isDummy ? "#94a3b8" : summary.color,
     x: spawn.x,
     y: spawn.y,
+    vx: 0,
+    vy: 0,
     z: 0,
     vz: 0,
     elevation: 0,
+    facing: slot === "coder1" ? 1 : -1,
+    grounded: true,
+    jumpsRemaining: 2,
+    dropThroughTimer: 0,
+    attackAnimTimer: 0,
+    hurtAnimTimer: 0,
     aimX: slot === "coder1" ? SPAWNS.coder2.x : SPAWNS.coder1.x,
-    aimY: spawn.y,
+    aimY: spawn.y - FIGHTER_BODY_HEIGHT / 2,
     aimAngle: slot === "coder1" ? 0 : Math.PI,
     radius: FIGHTER_RADIUS,
     hp: maxHp,
@@ -314,7 +324,8 @@ export class GameRoom {
     }
     f.aimX = aimX;
     f.aimY = aimY;
-    f.aimAngle = Math.atan2(aimY - f.y, aimX - f.x);
+    const bodyY = f.y - FIGHTER_BODY_HEIGHT / 2;
+    f.aimAngle = Math.atan2(aimY - bodyY, aimX - f.x);
   }
 
   public currentZoneRadius(): number {
@@ -550,6 +561,7 @@ export class GameRoom {
     }
 
     if (actualHpDmg > 0) {
+      target.hurtAnimTimer = 0.24;
       this.triggerPassive(target, "ON_DAMAGED");
       if (target.hp / target.maxHp < LOW_HP_TRIGGER_RATIO) {
         this.triggerPassive(target, "ON_LOW_HP");
@@ -585,7 +597,10 @@ export class GameRoom {
 
   private spawnSkillEntity(f: FighterEntity, slot: SkillSlot, castId: string, aimX: number, aimY: number): void {
     const skill: SkillSummary = this.summaries[f.slot].skills[slot];
-    const angle = Math.atan2(aimY - f.y, aimX - f.x);
+    const bodyY = f.y - FIGHTER_BODY_HEIGHT / 2;
+    const angle = Math.atan2(aimY - bodyY, aimX - f.x);
+    f.facing = Math.cos(angle) >= 0 ? 1 : -1;
+    f.attackAnimTimer = 0.28;
 
     if (skill.type === "PROJECTILE") {
       this.world.projectiles.push({
@@ -593,9 +608,9 @@ export class GameRoom {
         ownerSlot: f.slot,
         slot,
         castId,
-        x: f.x + Math.cos(angle) * (f.radius + skill.radius * 0.5),
-        y: f.y + Math.sin(angle) * (f.radius + skill.radius * 0.5),
-        z: f.z,
+        x: f.x + Math.cos(angle) * (f.radius + skill.radius * 0.4),
+        y: bodyY + Math.sin(angle) * (f.radius * 0.6),
+        z: f.elevation, // stores shooter's elevation tier for +15% high-ground bonus
         vx: Math.cos(angle) * skill.speed,
         vy: Math.sin(angle) * skill.speed,
         angle,
@@ -680,7 +695,7 @@ export class GameRoom {
         const idx = this.world.traps.indexOf(oldest);
         if (idx !== -1) this.world.traps.splice(idx, 1);
       }
-      const pos = ArenaMap.clampDistance(f.x, f.y, aimX, aimY, TRAP_MAX_PLACE_RANGE);
+      const pos = ArenaMap.clampDistance(f.x, f.y, aimX, f.y, TRAP_MAX_PLACE_RANGE);
       const resolved = Physics.resolvePosition(pos.x, pos.y, 12);
       this.world.traps.push({
         id: `t_${this.world.nextEntityId++}`,
@@ -688,7 +703,7 @@ export class GameRoom {
         slot,
         castId,
         x: resolved.x,
-        y: resolved.y,
+        y: f.y - 4,
         radius: skill.radius,
         damage: skill.damage,
         color: skill.color,
@@ -705,8 +720,8 @@ export class GameRoom {
         if (idx !== -1) this.world.summons.splice(idx, 1);
       }
       const spawnPos = Physics.resolvePosition(
-        f.x + Math.cos(angle) * (f.radius + SUMMON_RADIUS + 10),
-        f.y + Math.sin(angle) * (f.radius + SUMMON_RADIUS + 10),
+        f.x + f.facing * (f.radius + SUMMON_RADIUS + 10),
+        f.y - SUMMON_RADIUS,
         SUMMON_RADIUS,
       );
       this.world.summons.push({
@@ -759,12 +774,16 @@ export class GameRoom {
               f.marks.clear();
             }
           } else if (this.dummyMoving) {
-            f.y += (f.dummyDir ?? 1) * 140 * dt;
-            if (f.y > ARENA_HEIGHT - 120) f.dummyDir = -1;
-            if (f.y < 120) f.dummyDir = 1;
+            f.x += (f.dummyDir ?? 1) * 140 * dt;
+            if (f.x > 1060) f.dummyDir = -1;
+            if (f.x < 640) f.dummyDir = 1;
+            f.facing = f.dummyDir === 1 ? 1 : -1;
           }
           continue;
         }
+
+        f.attackAnimTimer = Math.max(0, f.attackAnimTimer - dt);
+        f.hurtAnimTimer = Math.max(0, f.hurtAnimTimer - dt);
 
         const wasStunned = f.stunTimer > 0;
         f.stunTimer = Math.max(0, f.stunTimer - dt);
@@ -943,19 +962,19 @@ export class GameRoom {
         if (f.dash) {
           f.pendingJump = false;
           const stepX = f.dash.vx * dt;
-          const stepY = f.dash.vy * dt;
-          const rawX = f.x + stepX;
-          const rawY = f.y + stepY;
-          const blockedByPillar = ArenaMap.hitsPillar(rawX, rawY, f.radius);
-          const resolved = Physics.resolvePosition(rawX, rawY, f.radius);
+          const stepY = f.dash.vy * dt * 0.35;
+          const resolved = Physics.resolvePosition(f.x + stepX, f.y + stepY, f.radius);
           f.x = resolved.x;
           f.y = resolved.y;
-          f.dashTrail.push({ x: f.x, y: f.y });
+          f.facing = f.dash.vx >= 0 ? 1 : -1;
+          f.dashTrail.push({ x: f.x, y: f.y - FIGHTER_BODY_HEIGHT / 2 });
           if (f.dashTrail.length > 8) f.dashTrail.shift();
           f.dash.remaining -= dt;
 
+          const fCenterY = f.y - FIGHTER_BODY_HEIGHT / 2;
+          const eCenterY = enemy.y - FIGHTER_BODY_HEIGHT / 2;
           if (f.dash.damage > 0) {
-            if (!f.dash.hitFighter && Physics.circlesOverlap(f.x, f.y, f.radius, enemy.x, enemy.y, enemy.radius)) {
+            if (!f.dash.hitFighter && Physics.circlesOverlap(f.x, fCenterY, f.radius, enemy.x, eCenterY, enemy.radius)) {
               f.dash.hitFighter = true;
               hitEvents.push({
                 owner: f,
@@ -964,7 +983,7 @@ export class GameRoom {
                 castId: f.dash.castId,
                 damage: f.dash.damage,
                 originX: f.x,
-                originY: f.y,
+                originY: fCenterY,
                 effects: f.dash.effects,
                 hasOnHit: f.dash.hasOnHit,
                 allowFullEffects: true,
@@ -973,29 +992,42 @@ export class GameRoom {
             }
             for (const s of this.world.summons) {
               if (s.ownerSlot === slot || f.dash.hitSummons.has(s.id)) continue;
-              if (Physics.circlesOverlap(f.x, f.y, f.radius, s.x, s.y, s.radius)) {
+              if (Physics.circlesOverlap(f.x, fCenterY, f.radius, s.x, s.y, s.radius)) {
                 f.dash.hitSummons.add(s.id);
-                this.dealDamageToSummon(f, s, f.dash.damage, f.x, f.y, f.dash.effects);
+                this.dealDamageToSummon(f, s, f.dash.damage, f.x, fCenterY, f.dash.effects);
               }
             }
           }
 
-          if (f.dash.remaining <= 0 || blockedByPillar) {
+          if (f.dash.remaining <= 0) {
             f.dash = null;
           }
         } else {
           if (!stunned) {
             if (f.pendingJump) {
-              Physics.tryJump(f);
+              const jumped = Physics.tryJump(f);
               f.pendingJump = false;
+              if (jumped) {
+                this.world.vfx.push({
+                  id: `v_${this.world.nextEntityId++}`,
+                  x: f.x,
+                  y: f.y - 4,
+                  radius: jumped === "double" ? 26 : 18,
+                  color: jumped === "double" ? "#e0f2fe" : "#cbd5e1",
+                  age: 0,
+                  duration: 0.22,
+                  kind: "ring",
+                });
+              }
             }
             Physics.moveFighter(f, f.input.moveX, f.input.moveY, dt);
           } else {
             f.pendingJump = false;
+            f.vx = 0;
           }
           if (f.dashTrail.length > 0) f.dashTrail.shift();
         }
-        Physics.applyGravity(f, dt);
+        Physics.applyGravity(f, dt, f.input.moveY === 1);
         Physics.applyKnockback(f, dt);
       }
 
@@ -1039,17 +1071,14 @@ export class GameRoom {
         }
         if (consumed) continue;
 
-        // Check enemy fighter (airborne jump cleanly dodges low bullets; high ground gives +15% damage!)
-        const enemyGroundZ = ArenaMap.getGroundZAt(enemy.x, enemy.y);
-        const enemyGrounded = enemy.z <= enemyGroundZ + 1 && enemy.vz <= 0;
-        const dodgedByJump = !enemyGrounded && enemy.z - p.z > 18;
+        // Check enemy fighter body hitbox (side-view: feet at y, body center at y - FIGHTER_BODY_HEIGHT/2)
+        const enemyBodyY = enemy.y - FIGHTER_BODY_HEIGHT / 2;
         if (
           !p.hitTargets.has(enemy.slot) &&
-          !dodgedByJump &&
-          Physics.circlesOverlap(p.x, p.y, p.radius, enemy.x, enemy.y, enemy.radius)
+          Physics.circlesOverlap(p.x, p.y, p.radius, enemy.x, enemyBodyY, FIGHTER_BODY_HEIGHT / 2)
         ) {
           p.hitTargets.add(enemy.slot);
-          const dmgMult = p.z > enemy.z + 8 ? 1 + HIGH_GROUND_DAMAGE_BONUS : 1;
+          const dmgMult = p.z > enemy.elevation ? 1 + HIGH_GROUND_DAMAGE_BONUS : 1;
           hitEvents.push({
             owner,
             target: enemy,
@@ -1086,7 +1115,7 @@ export class GameRoom {
         while (z.pulsesDone < z.totalPulses && z.elapsedActive >= z.nextPulseAt - 1e-6) {
           z.pulsesDone += 1;
           z.nextPulseAt += z.pulseInterval;
-          if (Physics.circlesOverlap(z.x, z.y, z.radius, enemy.x, enemy.y, enemy.radius)) {
+          if (Physics.circlesOverlap(z.x, z.y, z.radius, enemy.x, enemy.y - FIGHTER_BODY_HEIGHT / 2, FIGHTER_BODY_HEIGHT / 2)) {
             const isFirst = !z.firstHitTargets.has(enemy.slot);
             z.firstHitTargets.add(enemy.slot);
             hitEvents.push({
@@ -1125,7 +1154,7 @@ export class GameRoom {
         if (t.age >= TRAP_ARM_DELAY_SEC) {
           const owner = this.world.fighters[t.ownerSlot];
           const enemy = this.world.fighters[otherSlot(t.ownerSlot)];
-          if (Physics.circlesOverlap(t.x, t.y, t.radius, enemy.x, enemy.y, enemy.radius)) {
+          if (Physics.circlesOverlap(t.x, t.y, t.radius, enemy.x, enemy.y - 24, 24)) {
             hitEvents.push({
               owner,
               target: enemy,
@@ -1165,7 +1194,7 @@ export class GameRoom {
         const enemy = this.world.fighters[otherSlot(s.ownerSlot)];
 
         const dx = enemy.x - s.x;
-        const dy = enemy.y - s.y;
+        const dy = (enemy.y - 24) - s.y;
         const dist = Math.hypot(dx, dy);
         if (dist > 1e-4) {
           const resolved = Physics.resolvePosition(
@@ -1370,15 +1399,26 @@ export class GameRoom {
   }
 
   private toRenderFighter(f: FighterEntity): RenderFighter {
+    let animState: RenderFighter["animState"] = "idle";
+    if (f.hurtAnimTimer > 0 || f.stunTimer > 0 || f.overloadStunTimer > 0) animState = "hurt";
+    else if (f.attackAnimTimer > 0 || f.castTimer > 0 || f.dash !== null) animState = "attack";
+    else if (!f.grounded && f.vy < 0) animState = "jump";
+    else if (!f.grounded && f.vy >= 0) animState = "fall";
+    else if (Math.abs(f.vx) > 10) animState = "run";
+
     return {
       slot: f.slot,
       name: f.name,
       color: f.color,
       x: Math.round(f.x * 10) / 10,
       y: Math.round(f.y * 10) / 10,
-      z: Math.round(f.z * 10) / 10,
+      z: Math.round(Math.max(0, GROUND_Y - f.y) * 10) / 10,
+      vx: Math.round(f.vx * 10) / 10,
+      vy: Math.round(f.vy * 10) / 10,
+      facing: f.facing,
       elevation: f.elevation,
-      grounded: f.z <= ArenaMap.getGroundZAt(f.x, f.y) + 1 && f.vz <= 0,
+      grounded: f.grounded,
+      animState,
       aimAngle: f.aimAngle,
       radius: f.radius,
       hp: Math.round(f.hp * 10) / 10,

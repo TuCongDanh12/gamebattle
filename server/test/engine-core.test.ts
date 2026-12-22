@@ -1,11 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ARENA_WIDTH,
-  ARENA_HEIGHT,
+  GROUND_Y,
   FIGHTER_RADIUS,
-  PILLARS,
   MAX_VFX,
+  STAGE_LEFT_X,
+  STAGE_RIGHT_X,
   STEER_MAX_RAD,
 } from "@arena/shared";
 import { ArenaMap } from "../src/engine/ArenaMap.js";
@@ -20,9 +20,17 @@ function makeFighter(slot: "coder1" | "coder2", x: number, y: number): FighterEn
     color: slot === "coder1" ? "#38bdf8" : "#fb7185",
     x,
     y,
+    vx: 0,
+    vy: 0,
     z: 0,
     vz: 0,
     elevation: 0,
+    facing: slot === "coder1" ? 1 : -1,
+    grounded: true,
+    jumpsRemaining: 2,
+    dropThroughTimer: 0,
+    attackAnimTimer: 0,
+    hurtAnimTimer: 0,
     aimX: x + 100,
     aimY: y,
     aimAngle: 0,
@@ -90,26 +98,27 @@ function makeWorld(p?: ProjectileEntity): EngineWorldState {
   };
 }
 
-describe("ArenaMap & Physics", () => {
-  it("clamps fighters inside walls and pushes cleanly out of pillars", () => {
+describe("ArenaMap & Physics (side-view platformer)", () => {
+  it("clamps fighters inside side-view stage walls and floor, and finds one-way platforms", () => {
     const clamped = ArenaMap.clampToArena(-50, 999, FIGHTER_RADIUS);
-    assert.equal(clamped.x, FIGHTER_RADIUS);
-    assert.equal(clamped.y, ARENA_HEIGHT - FIGHTER_RADIUS);
-    assert.equal(ArenaMap.isOutOfBounds(ARENA_WIDTH + 5, 100, 10), true);
+    assert.equal(clamped.x, STAGE_LEFT_X + FIGHTER_RADIUS);
+    assert.equal(clamped.y, GROUND_Y);
+    assert.equal(ArenaMap.isOutOfBounds(STAGE_RIGHT_X + 100, 100, 10), true);
 
-    const p0 = PILLARS[0]; // (420, 210), r=45
-    const pushed = ArenaMap.resolvePillarCollision(p0.x + 10, p0.y, FIGHTER_RADIUS);
-    const dist = Math.hypot(pushed.x - p0.x, pushed.y - p0.y);
-    assert.ok(dist >= p0.radius + FIGHTER_RADIUS - 0.01);
-    assert.equal(ArenaMap.hitsPillar(p0.x, p0.y, 10), true);
-    assert.equal(ArenaMap.hitsPillar(600, 360, 10), false);
+    const landed = ArenaMap.findPlatformAt(280, 430, 445);
+    assert.ok(landed, "Should land on left Tier 1 platform lt1 (y=440)");
+    assert.equal(landed.elevation, 1);
+    assert.equal(ArenaMap.getElevationAt(280, 440), 1);
+    assert.equal(ArenaMap.getElevationAt(600, 375), 3);
   });
 
-  it("normalizes diagonal movement speed", () => {
-    const f = makeFighter("coder1", 180, 360);
-    Physics.moveFighter(f, 1, 1, 1);
-    const dist = Math.hypot(f.x - 180, f.y - 360);
-    assert.ok(Math.abs(dist - 280) < 0.5);
+  it("moves horizontally at moveSpeed and updates facing direction", () => {
+    const f = makeFighter("coder1", 380, GROUND_Y);
+    Physics.moveFighter(f, 1, 0, 0.5);
+    assert.ok(Math.abs(f.x - (380 + 280 * 0.5)) < 0.5);
+    assert.equal(f.facing, 1);
+    Physics.moveFighter(f, -1, 0, 0.25);
+    assert.equal(f.facing, -1);
   });
 });
 

@@ -1,58 +1,50 @@
 import {
-  ARENA_CENTER,
   ARENA_HEIGHT,
   ARENA_WIDTH,
-  PILLARS,
+  FIGHTER_BODY_HEIGHT,
+  GROUND_Y,
   PLATFORMS,
+  STAGE_LEFT_X,
+  STAGE_RIGHT_X,
   type RenderFighter,
   type RenderState,
   type UserSlot,
 } from "@arena/shared";
-import { ARENA_BG_URL, getFighterAvatarUrl, getFighterInitials } from "./avatarMap";
+import { drawAnimatedCharacter } from "./SpriteRenderer";
 
 interface SnapshotEntry {
   state: RenderState;
   receivedAt: number;
 }
 
+interface DustParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+}
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-function lerpAngle(a: number, b: number, t: number): number {
-  let diff = b - a;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  while (diff < -Math.PI) diff += Math.PI * 2;
-  return a + diff * t;
-}
-
-const ELEV_SCALE = 0.65;
-
 export class CanvasRenderer {
   private history: SnapshotEntry[] = [];
   private cursorX = ARENA_WIDTH / 2;
-  private cursorY = ARENA_HEIGHT / 2;
+  private cursorY = GROUND_Y - 120;
   private bgImage: HTMLImageElement | null = null;
-  private avatarCache = new Map<string, HTMLImageElement>();
+  private dust: DustParticle[] = [];
+  private lastDustAt = 0;
 
   constructor() {
     if (typeof Image !== "undefined") {
       const bg = new Image();
-      bg.src = ARENA_BG_URL;
+      bg.src = "/assets/stage-bg.jpg";
       this.bgImage = bg;
     }
-  }
-
-  private getAvatarImage(name: string): HTMLImageElement | null {
-    const url = getFighterAvatarUrl(name);
-    if (!url || typeof Image === "undefined") return null;
-    let img = this.avatarCache.get(url);
-    if (!img) {
-      img = new Image();
-      img.src = url;
-      this.avatarCache.set(url, img);
-    }
-    return img.complete && img.naturalWidth > 0 ? img : null;
   }
 
   public pushState(state: RenderState): void {
@@ -69,6 +61,7 @@ export class CanvasRenderer {
 
   public clear(): void {
     this.history = [];
+    this.dust = [];
   }
 
   public render(
@@ -76,35 +69,23 @@ export class CanvasRenderer {
     mySlot: UserSlot | "SPECTATOR",
     now: number,
   ): void {
+    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
-    // Rich arena environment background image (fallback to tactical grid while loading)
+    // 1. Scenic pixel-art sky, clouds, mountains, waterfalls & forest backdrop
     if (this.bgImage && this.bgImage.complete && this.bgImage.naturalWidth > 0) {
       ctx.drawImage(this.bgImage, 0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-      // Light dark scrim so projectiles, platforms, and fighters stay razor readable
-      ctx.fillStyle = "rgba(6, 12, 26, 0.34)";
-      ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
     } else {
-      ctx.fillStyle = "#0b1222";
-      ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
-      ctx.lineWidth = 1;
-      for (let x = 0; x <= ARENA_WIDTH; x += 60) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, ARENA_HEIGHT);
-        ctx.stroke();
-      }
-      for (let y = 0; y <= ARENA_HEIGHT; y += 60) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(ARENA_WIDTH, y);
-        ctx.stroke();
-      }
+      const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+      sky.addColorStop(0, "#7dd3fc");
+      sky.addColorStop(0.65, "#bae6fd");
+      sky.addColorStop(1, "#fef3c7");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, ARENA_WIDTH, GROUND_Y);
     }
 
-    // Draw 3-tier elevated stone platforms ("nấc đá") with cliff depth!
-    this.drawPlatforms(ctx);
+    // 2. Rivals-of-Aether chunky stone stage (towers + one-way platforms + carved stone floor)
+    this.drawStage(ctx);
 
     if (this.history.length === 0) return;
 
@@ -118,42 +99,71 @@ export class CanvasRenderer {
     const st = latest.state;
     const prevSt = prev.state;
 
-    // Sudden Death shrinking red ring
+    // Spawn running dust puffs for grounded moving fighters
+    if (now - this.lastDustAt > 95) {
+      this.lastDustAt = now;
+      for (const slot of ["coder1", "coder2"] as const) {
+        const f = st.fighters[slot];
+        if (f.grounded && Math.abs(f.vx) > 40) {
+          this.dust.push({
+            x: f.x - f.facing * 12,
+            y: f.y - 2,
+            vx: -f.facing * (25 + Math.random() * 25),
+            vy: -18 - Math.random() * 22,
+            life: 0,
+            maxLife: 0.32,
+            size: 5 + Math.random() * 4,
+          });
+        }
+      }
+    }
+
+    // Update & render dust particles
+    this.dust = this.dust.filter((d) => {
+      d.life += 1 / 60;
+      d.x += d.vx * (1 / 60);
+      d.y += d.vy * (1 / 60);
+      if (d.life >= d.maxLife) return false;
+      ctx.save();
+      ctx.globalAlpha = (1 - d.life / d.maxLife) * 0.65;
+      ctx.fillStyle = "#e7e5e4";
+      ctx.fillRect(d.x - d.size / 2, d.y - d.size / 2, d.size, d.size);
+      ctx.restore();
+      return true;
+    });
+
+    // Sudden Death shrinking red zone
     if (st.suddenDeathActive) {
       const zr = lerp(prevSt.zoneRadius, st.zoneRadius, t);
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-      ctx.arc(ARENA_CENTER.x, ARENA_CENTER.y, zr, 0, Math.PI * 2, true);
-      ctx.fillStyle = "rgba(239, 68, 68, 0.22)";
+      ctx.arc(ARENA_WIDTH / 2, GROUND_Y - 140, zr, 0, Math.PI * 2, true);
+      ctx.fillStyle = "rgba(239, 68, 68, 0.2)";
       ctx.fill("evenodd");
       ctx.strokeStyle = "#ef4444";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(ARENA_CENTER.x, ARENA_CENTER.y, zr, 0, Math.PI * 2);
+      ctx.arc(ARENA_WIDTH / 2, GROUND_Y - 140, zr, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Traps (owner crisp, enemy dim 0.22, spectator 0.55)
+    // Traps on floor/platforms
     for (const trap of st.traps) {
       const alpha =
-        mySlot === "SPECTATOR" ? 0.55 : trap.ownerSlot === mySlot ? 0.95 : 0.22;
+        mySlot === "SPECTATOR" ? 0.6 : trap.ownerSlot === mySlot ? 0.95 : 0.28;
       ctx.save();
       ctx.globalAlpha = alpha;
+      ctx.fillStyle = "#1e293b";
       ctx.strokeStyle = trap.color;
-      ctx.fillStyle = `${trap.color}22`;
-      ctx.lineWidth = trap.armed ? 2.5 : 1.5;
-      if (!trap.armed) ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, trap.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(trap.x, trap.y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = trap.color;
-      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(trap.x - trap.radius * 0.65, trap.y - 6, trap.radius * 1.3, 8);
+      ctx.strokeRect(trap.x - trap.radius * 0.65, trap.y - 6, trap.radius * 1.3, 8);
+      if (trap.armed) {
+        ctx.fillStyle = trap.color;
+        ctx.fillRect(trap.x - 5, trap.y - 10, 10, 5);
+      }
       ctx.restore();
     }
 
@@ -162,7 +172,7 @@ export class CanvasRenderer {
       ctx.save();
       if (!zone.armed) {
         ctx.strokeStyle = zone.color;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
         ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
@@ -173,10 +183,10 @@ export class CanvasRenderer {
         ctx.arc(zone.x, zone.y, zone.radius * zone.progress, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = `${zone.color}44`;
+        ctx.fillStyle = `${zone.color}55`;
         ctx.strokeStyle = zone.color;
-        ctx.lineWidth = 3;
-        ctx.globalAlpha = Math.max(0.25, zone.progress);
+        ctx.lineWidth = 3.5;
+        ctx.globalAlpha = Math.max(0.28, zone.progress);
         ctx.beginPath();
         ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
         ctx.fill();
@@ -185,139 +195,96 @@ export class CanvasRenderer {
       ctx.restore();
     }
 
-    // Pillars (4 symmetric stone obstacles with 3D rim + shadow)
-    for (const p of PILLARS) {
-      ctx.save();
-      // Drop shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-      ctx.beginPath();
-      ctx.ellipse(p.x + 4, p.y + 8, p.radius + 2, p.radius, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Outer carved ring
-      const grad = ctx.createRadialGradient(p.x - 12, p.y - 12, 6, p.x, p.y, p.radius);
-      grad.addColorStop(0, "#475569");
-      grad.addColorStop(0.65, "#273449");
-      grad.addColorStop(1, "#0f172a");
-      ctx.fillStyle = grad;
-      ctx.strokeStyle = "#64748b";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      // Inner arcane sigil ring
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius * 0.55, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Summons
+    // Summons (little floating elemental drone pixel sprites)
     for (const s of st.summons) {
       const prevSum = prevSt.summons.find((ps) => ps.id === s.id);
       const sx = prevSum ? lerp(prevSum.x, s.x, t) : s.x;
       const sy = prevSum ? lerp(prevSum.y, s.y, t) : s.y;
+      const bob = Math.sin(now * 0.01) * 3;
       ctx.save();
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(sx - 13, sy - 13 + bob, 26, 26);
       ctx.fillStyle = s.color;
-      ctx.strokeStyle = "#f8fafc";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const ang = (i * Math.PI) / 3 - Math.PI / 2;
-        const px = sx + Math.cos(ang) * s.radius;
-        const py = sy + Math.sin(ang) * s.radius;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      ctx.fillRect(sx - 11, sy - 11 + bob, 22, 22);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(sx - 6, sy - 4 + bob, 4, 4);
+      ctx.fillRect(sx + 2, sy - 4 + bob, 4, 4);
       const bw = 28;
       const ratio = Math.max(0, Math.min(1, s.hp / s.maxHp));
       ctx.fillStyle = "#0f172a";
-      ctx.fillRect(sx - bw / 2, sy - s.radius - 10, bw, 4);
+      ctx.fillRect(sx - bw / 2, sy - 22 + bob, bw, 4);
       ctx.fillStyle = "#34d399";
-      ctx.fillRect(sx - bw / 2, sy - s.radius - 10, bw * ratio, 4);
+      ctx.fillRect(sx - bw / 2, sy - 22 + bob, bw * ratio, 4);
       ctx.restore();
     }
 
-    // Projectiles (lifted by z height with ground shadow)
+    // Projectiles
     for (const proj of st.projectiles) {
       const prevP = prevSt.projectiles.find((pp) => pp.id === proj.id);
       const px = prevP ? lerp(prevP.x, proj.x, t) : proj.x;
       const py = prevP ? lerp(prevP.y, proj.y, t) : proj.y;
-      const pz = prevP ? lerp(prevP.z ?? 0, proj.z ?? 0, t) : proj.z ?? 0;
-      const liftY = py - pz * ELEV_SCALE;
-
       const speedLen = Math.hypot(proj.vx, proj.vy) || 1;
-      const tx = px - (proj.vx / speedLen) * 20;
-      const ty = liftY - (proj.vy / speedLen) * 20;
+      const tx = px - (proj.vx / speedLen) * 22;
+      const ty = py - (proj.vy / speedLen) * 22;
 
       ctx.save();
-      // Ground shadow
-      if (pz > 2) {
-        ctx.fillStyle = "rgba(0,0,0,0.35)";
-        ctx.beginPath();
-        ctx.ellipse(px, py, proj.radius * 0.85, proj.radius * 0.45, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.strokeStyle = `${proj.color}66`;
-      ctx.lineWidth = proj.radius * 1.1;
+      ctx.strokeStyle = `${proj.color}99`;
+      ctx.lineWidth = proj.radius * 1.15;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(tx, ty);
-      ctx.lineTo(px, liftY);
+      ctx.lineTo(px, py);
       ctx.stroke();
 
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(px, py, proj.radius + 2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = proj.color;
       ctx.beginPath();
-      ctx.arc(px, liftY, proj.radius, 0, Math.PI * 2);
+      ctx.arc(px, py, proj.radius, 0, Math.PI * 2);
       ctx.fill();
-      if (proj.wallPass || proj.piercing) {
-        ctx.strokeStyle = "#f8fafc";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(px - 2, py - 2, Math.max(2, proj.radius * 0.35), 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
-    // Fighters (sorted by ground Y + elevation so higher fighters overlap properly)
-    const order: UserSlot[] = ["coder1", "coder2"];
-    order.sort((a, b) => {
-      const fa = st.fighters[a];
-      const fb = st.fighters[b];
-      return fa.elevation - fb.elevation || fa.y - fb.y;
-    });
-
-    for (const slot of order) {
+    // Fighters (animated full-body pixel sprites!)
+    for (const slot of ["coder1", "coder2"] as const) {
       const f = st.fighters[slot];
       const pf = prevSt.fighters[slot];
       const fx = lerp(pf.x, f.x, t);
       const fy = lerp(pf.y, f.y, t);
-      const fz = lerp(pf.z ?? 0, f.z ?? 0, t);
-      const angle = lerpAngle(pf.aimAngle, f.aimAngle, t);
-      this.drawFighter(ctx, f, fx, fy, fz, angle, slot === mySlot);
+      this.drawFighterHUDAndSprite(ctx, f, fx, fy, slot === mySlot, now);
     }
 
-    // Aim crosshair for active player
+    // Thin aim line + pixel crosshair for active fighter
     if (mySlot !== "SPECTATOR") {
+      const selfF = st.fighters[mySlot];
+      const pSelf = prevSt.fighters[mySlot];
+      const sx = lerp(pSelf.x, selfF.x, t);
+      const sy = lerp(pSelf.y, selfF.y, t) - FIGHTER_BODY_HEIGHT / 2;
       ctx.save();
-      ctx.strokeStyle = "rgba(248, 250, 252, 0.78)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
       ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(this.cursorX, this.cursorY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(this.cursorX, this.cursorY, 10, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(this.cursorX - 15, this.cursorY);
-      ctx.lineTo(this.cursorX - 6, this.cursorY);
-      ctx.moveTo(this.cursorX + 6, this.cursorY);
-      ctx.lineTo(this.cursorX + 15, this.cursorY);
-      ctx.moveTo(this.cursorX, this.cursorY - 15);
-      ctx.lineTo(this.cursorX, this.cursorY - 6);
-      ctx.moveTo(this.cursorX, this.cursorY + 6);
-      ctx.lineTo(this.cursorX, this.cursorY + 15);
+      ctx.arc(this.cursorX, this.cursorY, 10, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -330,10 +297,10 @@ export class CanvasRenderer {
         ctx.strokeStyle = v.color;
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(v.x, v.y, v.radius * (1.15 - v.alpha * 0.4), 0, Math.PI * 2);
+        ctx.arc(v.x, v.y, v.radius * (1.2 - v.alpha * 0.45), 0, Math.PI * 2);
         ctx.stroke();
       } else {
-        ctx.fillStyle = `${v.color}66`;
+        ctx.fillStyle = `${v.color}77`;
         ctx.beginPath();
         ctx.arc(v.x, v.y, v.radius * (1.1 - v.alpha * 0.35), 0, Math.PI * 2);
         ctx.fill();
@@ -342,212 +309,180 @@ export class CanvasRenderer {
     }
   }
 
-  private drawPlatforms(ctx: CanvasRenderingContext2D): void {
-    const sorted = [...PLATFORMS].sort((a, b) => a.elevation - b.elevation);
-    for (const pl of sorted) {
-      const depth = pl.elevation * 8;
-      const topY = pl.y - depth * 0.65;
-
-      const palette =
-        pl.elevation === 3
-          ? { top: "#283c59", border: "#fbbf24", side: "#0f1928", glow: "rgba(251,191,36,0.22)", label: "ĐỈNH • CAO +15%" }
-          : pl.elevation === 2
-            ? { top: "#22344f", border: "#38bdf8", side: "#0e1726", glow: "rgba(56,189,248,0.18)", label: "BẬC 2" }
-            : { top: "#1b2a41", border: "#64748b", side: "#0b1220", glow: "rgba(148,163,184,0.12)", label: "BẬC 1" };
-
-      ctx.save();
-      // Drop shadow on ground below stone step
-      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
-      ctx.beginPath();
-      ctx.roundRect(pl.x + 4, pl.y + 5, pl.w, pl.h, 10);
-      ctx.fill();
-
-      // Cliff side wall
-      ctx.fillStyle = palette.side;
-      ctx.strokeStyle = "#1e293b";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(pl.x, topY, pl.w, pl.h + depth * 0.65, 10);
-      ctx.fill();
-      ctx.stroke();
-
-      // Subtle stone brick lines on front cliff face
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
-      ctx.beginPath();
-      for (let bx = pl.x + 24; bx < pl.x + pl.w - 10; bx += 28) {
-        ctx.moveTo(bx, topY + pl.h);
-        ctx.lineTo(bx, pl.y + pl.h);
+  private drawStage(ctx: CanvasRenderingContext2D): void {
+    // Brick pillars behind the two side towers (exact Rivals of Aether look!)
+    for (const towerX of [215, 825]) {
+      const tx = towerX + 12;
+      const tw = 136;
+      ctx.fillStyle = "#4b3832";
+      ctx.fillRect(tx, 315, tw, GROUND_Y - 315);
+      // Brick courses
+      ctx.strokeStyle = "#2b1f1a";
+      ctx.lineWidth = 2;
+      for (let by = 325; by < GROUND_Y; by += 20) {
+        ctx.fillStyle = (Math.floor(by / 20) % 2 === 0) ? "#634b42" : "#56413a";
+        ctx.fillRect(tx, by, tw, 18);
+        ctx.strokeRect(tx, by, tw, 18);
+        const offset = (Math.floor(by / 20) % 2) * 20;
+        for (let bx = tx + 22 + offset; bx < tx + tw; bx += 38) {
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx, by + 18);
+          ctx.stroke();
+        }
       }
-      ctx.stroke();
+      // Side rim outlines
+      ctx.strokeStyle = "#1c1310";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(tx, 315, tw, GROUND_Y - 315);
+    }
 
-      // Top raised stone deck
-      ctx.fillStyle = palette.top;
-      ctx.strokeStyle = palette.border;
-      ctx.lineWidth = pl.elevation === 3 ? 2.5 : 1.8;
-      ctx.beginPath();
-      ctx.roundRect(pl.x, topY, pl.w, pl.h, 10);
-      ctx.fill();
-      ctx.stroke();
-
-      // Inner arcane rim glow
-      ctx.strokeStyle = palette.glow;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.roundRect(pl.x + 4, topY + 4, pl.w - 8, pl.h - 8, 7);
-      ctx.stroke();
-
-      // Tier label etched into stone
-      ctx.fillStyle = pl.elevation === 3 ? "rgba(253,224,71,0.75)" : "rgba(203,213,225,0.45)";
-      ctx.font = pl.elevation === 3 ? "bold 11px Cascadia Code, monospace" : "bold 10px Cascadia Code, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(palette.label, pl.x + pl.w / 2, topY + pl.h / 2 + 4);
+    // One-way elevated stone platforms (lt1, lt2, rt1, rt2, mid)
+    for (const pl of PLATFORMS) {
+      const isPeak = pl.elevation === 3;
+      ctx.save();
+      // Drop shadow below ledge
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillRect(pl.x + 2, pl.y + pl.h, pl.w, 6);
+      // Carved stone cornice top
+      ctx.fillStyle = "#1c1310";
+      ctx.fillRect(pl.x - 2, pl.y - 2, pl.w + 4, pl.h + 4);
+      ctx.fillStyle = isPeak ? "#8c7a6b" : "#8b7365";
+      ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+      // Bright sunlit top edge
+      ctx.fillStyle = isPeak ? "#fde68a" : "#c4b2a2";
+      ctx.fillRect(pl.x, pl.y, pl.w, 5);
+      // Decorative spiral rune band
+      ctx.fillStyle = isPeak ? "#78350f" : "#5c463d";
+      ctx.fillRect(pl.x + 4, pl.y + 9, pl.w - 8, 9);
+      ctx.fillStyle = isPeak ? "#fbbf24" : "#a38d7e";
+      for (let rx = pl.x + 14; rx < pl.x + pl.w - 14; rx += 22) {
+        ctx.fillRect(rx, pl.y + 11, 10, 5);
+      }
+      if (isPeak) {
+        ctx.font = "bold 10px Cascadia Code, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fef08a";
+        ctx.fillText("CAO +15%", pl.x + pl.w / 2, pl.y - 6);
+      }
       ctx.restore();
     }
+
+    // Thick carved battle floor (y = GROUND_Y..ARENA_HEIGHT)
+    ctx.fillStyle = "#1c1310";
+    ctx.fillRect(0, GROUND_Y - 2, ARENA_WIDTH, ARENA_HEIGHT - GROUND_Y + 2);
+
+    // Top stone curb slab
+    ctx.fillStyle = "#947d6d";
+    ctx.fillRect(0, GROUND_Y, ARENA_WIDTH, 20);
+    ctx.fillStyle = "#cbb8a8"; // sunlit edge
+    ctx.fillRect(0, GROUND_Y, ARENA_WIDTH, 5);
+
+    // Carved lower stone wall blocks
+    for (let y = GROUND_Y + 22; y < ARENA_HEIGHT; y += 34) {
+      const row = Math.floor((y - GROUND_Y) / 34);
+      const offset = (row % 2) * 38;
+      for (let x = -offset; x < ARENA_WIDTH; x += 76) {
+        ctx.fillStyle = row % 2 === 0 ? "#7a6458" : "#6c574d";
+        ctx.fillRect(x + 2, y, 72, 30);
+        ctx.fillStyle = "#8c7467";
+        ctx.fillRect(x + 2, y, 72, 4);
+      }
+    }
+
+    // Subtle green moss & hanging vines for organic Rivals-of-Aether charm
+    ctx.fillStyle = "#4d7c0f";
+    for (const mx of [110, 175, 455, 590, 725, 1020, 1090]) {
+      ctx.fillRect(mx, GROUND_Y + 18, 22, 7);
+      ctx.fillStyle = "#65a30d";
+      ctx.fillRect(mx + 4, GROUND_Y + 18, 12, 4);
+      ctx.fillStyle = "#4d7c0f";
+    }
+    ctx.fillStyle = "#3f6212";
+    for (const vx of [150, 480, 710, 1055]) {
+      ctx.fillRect(vx, GROUND_Y + 22, 5, 42);
+      ctx.fillRect(vx + 5, GROUND_Y + 34, 4, 24);
+    }
+
+    // Subtle vertical stage boundary markers (left/right walls)
+    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.fillRect(STAGE_LEFT_X - 4, GROUND_Y - 120, 4, 120);
+    ctx.fillRect(STAGE_RIGHT_X, GROUND_Y - 120, 4, 120);
   }
 
-  private drawFighter(
+  private drawFighterHUDAndSprite(
     ctx: CanvasRenderingContext2D,
     f: RenderFighter,
     fx: number,
     fy: number,
-    fz: number,
-    angle: number,
     isSelf: boolean,
+    nowMs: number,
   ): void {
-    const drawY = fy - fz * ELEV_SCALE;
-
-    // Ground contact shadow (shrinks slightly the higher you jump!)
-    const shadowScale = Math.max(0.55, 1 - fz / 180);
-    ctx.save();
-    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-    ctx.beginPath();
-    ctx.ellipse(fx, fy + 4, f.radius * shadowScale, f.radius * 0.55 * shadowScale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Dash afterimages
-    if (f.dashTrail.length > 0) {
-      f.dashTrail.forEach((pt, idx) => {
-        ctx.save();
-        ctx.globalAlpha = ((idx + 1) / (f.dashTrail.length + 1)) * 0.35;
-        ctx.fillStyle = f.color;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y - fz * ELEV_SCALE, f.radius * 0.85, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      });
-    }
-
-    // Thin aim line for self
-    if (isSelf && !f.isDummy) {
-      ctx.save();
-      ctx.strokeStyle = "rgba(226, 232, 240, 0.25)";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath();
-      ctx.moveTo(fx, drawY);
-      ctx.lineTo(this.cursorX, this.cursorY);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Shield ring
+    // Shield bubble around full body
     if (f.shield > 0) {
       ctx.save();
-      ctx.strokeStyle = "rgba(241, 245, 249, 0.88)";
-      ctx.fillStyle = "rgba(241, 245, 249, 0.14)";
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.9)";
+      ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(fx, drawY, f.radius + 7, 0, Math.PI * 2);
+      ctx.arc(fx, fy - FIGHTER_BODY_HEIGHT / 2, 36, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
     }
 
-    // Fighter circular portrait token
-    ctx.save();
-    ctx.globalAlpha = f.hp <= 0 ? 0.3 : 1;
+    // Full-body articulated animated character sprite
+    drawAnimatedCharacter(ctx, f, fx, fy, nowMs);
 
-    // Direction pointer cone behind avatar rim
-    if (!f.isDummy) {
-      ctx.fillStyle = f.color;
-      ctx.beginPath();
-      ctx.moveTo(
-        fx + Math.cos(angle) * (f.radius + 11),
-        drawY + Math.sin(angle) * (f.radius + 11),
-      );
-      ctx.lineTo(
-        fx + Math.cos(angle + 0.35) * (f.radius - 1),
-        drawY + Math.sin(angle + 0.35) * (f.radius - 1),
-      );
-      ctx.lineTo(
-        fx + Math.cos(angle - 0.35) * (f.radius - 1),
-        drawY + Math.sin(angle - 0.35) * (f.radius - 1),
-      );
-      ctx.closePath();
-      ctx.fill();
-    }
+    // Floating pixel P1 / P2 triangular tag above head (exact Rivals of Aether style!)
+    const tagY = fy - FIGHTER_BODY_HEIGHT - 22;
+    const tagLabel = f.isDummy ? "BOT" : f.slot === "coder1" ? "P1" : "P2";
+    const tagColor = f.isDummy ? "#94a3b8" : f.slot === "coder1" ? "#ef4444" : "#38bdf8";
 
-    const avatar = f.isDummy ? null : this.getAvatarImage(f.name);
-    ctx.beginPath();
-    ctx.arc(fx, drawY, f.radius, 0, Math.PI * 2);
-    ctx.closePath();
-
-    if (avatar) {
-      ctx.save();
-      ctx.clip();
-      ctx.drawImage(avatar, fx - f.radius, drawY - f.radius, f.radius * 2, f.radius * 2);
-      ctx.restore();
-    } else {
-      ctx.fillStyle = f.isDummy ? "#334155" : f.color;
-      ctx.fill();
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "bold 13px Segoe UI, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(f.isDummy ? "DM" : getFighterInitials(f.name), fx, drawY + 1);
-    }
-
-    // Crisp rim border
-    ctx.strokeStyle = f.iframe ? "#ffffff" : f.overloaded ? "#ef4444" : f.color;
-    ctx.lineWidth = f.iframe ? 4 : 3;
-    ctx.beginPath();
-    ctx.arc(fx, drawY, f.radius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // Overhead name & cast bar & statuses
     ctx.save();
     ctx.textAlign = "center";
-    ctx.font = "bold 12px Segoe UI, sans-serif";
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillText(f.name, fx, drawY - f.radius - 16);
+    // Label pill
+    ctx.font = "bold 12px Cascadia Code, monospace";
+    ctx.fillStyle = "#0b0f1a";
+    ctx.fillRect(fx - 15, tagY - 14, 30, 15);
+    ctx.fillStyle = tagColor;
+    ctx.fillText(tagLabel, fx, tagY - 2);
+    // Triangle pointer
+    ctx.fillStyle = tagColor;
+    ctx.beginPath();
+    ctx.moveTo(fx - 5, tagY + 2);
+    ctx.lineTo(fx + 5, tagY + 2);
+    ctx.lineTo(fx, tagY + 8);
+    ctx.closePath();
+    ctx.fill();
 
+    // Cast progress bar
     if (f.castProgress > 0) {
       const bw = 54;
       ctx.fillStyle = "#0f172a";
-      ctx.fillRect(fx - bw / 2, drawY - f.radius - 11, bw, 5);
+      ctx.fillRect(fx - bw / 2, fy - FIGHTER_BODY_HEIGHT - 10, bw, 5);
       ctx.fillStyle = "#fbbf24";
-      ctx.fillRect(fx - bw / 2, drawY - f.radius - 11, bw * f.castProgress, 5);
+      ctx.fillRect(fx - bw / 2, fy - FIGHTER_BODY_HEIGHT - 10, bw * f.castProgress, 5);
     }
 
+    // Status labels beneath feet
     const tags: string[] = [];
     if (f.elevation >= 3) tags.push("CAO +15%");
-    else if (f.elevation > 0) tags.push(`BẬC ${f.elevation}`);
-    if (!f.grounded) tags.push("NHẢY");
     if (f.overloaded) tags.push("QUÁ TẢI CPU");
     else if (f.stunned) tags.push("STUN");
-    if (f.stunImmune) tags.push("MIỄN CHOÁNG");
     if (f.slowed) tags.push("SLOW");
     if (f.empowered) tags.push("CƯỜNG HÓA");
     for (const m of f.marks) {
       tags.push(`${m.tag}:${m.stacks}`);
     }
-
     if (tags.length > 0) {
       ctx.font = "bold 10px Cascadia Code, monospace";
-      ctx.fillStyle = f.overloaded ? "#fca5a5" : f.stunned ? "#fde047" : "#bae6fd";
-      ctx.fillText(tags.join(" • "), fx, drawY + f.radius + 16);
+      ctx.fillStyle = "#fef08a";
+      ctx.fillText(tags.join(" • "), fx, fy + 16);
+    } else if (isSelf) {
+      ctx.font = "bold 10px Segoe UI, sans-serif";
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.fillText(f.name, fx, fy + 16);
     }
     ctx.restore();
   }

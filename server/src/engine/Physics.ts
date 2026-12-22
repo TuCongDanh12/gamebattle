@@ -1,9 +1,12 @@
 import {
   CAST_MOVE_SPEED_MULTIPLIER,
-  HEIGHT_PER_TIER,
+  DOUBLE_JUMP_VELOCITY,
+  FAST_FALL_MULTIPLIER,
+  GROUND_Y,
   JUMP_GRAVITY,
   JUMP_VELOCITY,
-  STEP_UP_TOLERANCE,
+  STAGE_LEFT_X,
+  STAGE_RIGHT_X,
 } from "@arena/shared";
 import { ArenaMap } from "./ArenaMap.js";
 import type { FighterEntity } from "./types.js";
@@ -42,69 +45,99 @@ export const Physics = {
     return ArenaMap.clampToArena(afterPillars.x, afterPillars.y, radius);
   },
 
-  canStepOnto(fighterZ: number, x: number, y: number): boolean {
-    const targetGroundZ = ArenaMap.getGroundZAt(x, y);
-    return fighterZ + STEP_UP_TOLERANCE >= targetGroundZ;
-  },
-
-  moveFighter(fighter: FighterEntity, moveX: number, moveY: number, dt: number): void {
-    if (moveX === 0 && moveY === 0) return;
-    const len = Math.hypot(moveX, moveY);
-    const nx = moveX / len;
-    const ny = moveY / len;
+  moveFighter(fighter: FighterEntity, moveX: number, _moveY: number, dt: number): void {
     const speed = Physics.effectiveMoveSpeed(fighter);
-    const target = Physics.resolvePosition(
-      fighter.x + nx * speed * dt,
-      fighter.y + ny * speed * dt,
-      fighter.radius,
-    );
-    // Allow walking onto same/lower tiers or stepping up while jumping; block cliffs cleanly per axis
-    if (Physics.canStepOnto(fighter.z, target.x, target.y)) {
-      fighter.x = target.x;
-      fighter.y = target.y;
-    } else if (Physics.canStepOnto(fighter.z, target.x, fighter.y)) {
-      fighter.x = target.x;
-    } else if (Physics.canStepOnto(fighter.z, fighter.x, target.y)) {
-      fighter.y = target.y;
-    }
+    fighter.vx = moveX * speed;
+    if (moveX > 0) fighter.facing = 1;
+    else if (moveX < 0) fighter.facing = -1;
+
+    const nextX = fighter.x + fighter.vx * dt;
+    fighter.x = Math.max(STAGE_LEFT_X + fighter.radius, Math.min(STAGE_RIGHT_X - fighter.radius, nextX));
   },
 
-  tryJump(fighter: FighterEntity): boolean {
-    const groundZ = ArenaMap.getGroundZAt(fighter.x, fighter.y);
-    if (fighter.z <= groundZ + 1 && fighter.vz <= 0) {
-      fighter.vz = JUMP_VELOCITY;
-      return true;
+  tryJump(fighter: FighterEntity): "ground" | "double" | null {
+    if (fighter.grounded) {
+      fighter.vy = -JUMP_VELOCITY;
+      fighter.grounded = false;
+      fighter.jumpsRemaining = 1;
+      fighter.elevation = 0;
+      return "ground";
     }
-    return false;
+    if (fighter.jumpsRemaining > 0) {
+      fighter.vy = -DOUBLE_JUMP_VELOCITY;
+      fighter.jumpsRemaining -= 1;
+      return "double";
+    }
+    return null;
   },
 
-  applyGravity(fighter: FighterEntity, dt: number): void {
-    const groundElev = ArenaMap.getElevationAt(fighter.x, fighter.y);
-    const groundZ = groundElev * HEIGHT_PER_TIER;
-    if (fighter.z > groundZ || fighter.vz > 0) {
-      fighter.vz -= JUMP_GRAVITY * dt;
-      fighter.z += fighter.vz * dt;
-      if (fighter.z <= groundZ) {
-        fighter.z = groundZ;
-        fighter.vz = 0;
-        fighter.elevation = groundElev;
-      } else {
-        fighter.elevation = Math.floor((fighter.z + 4) / HEIGHT_PER_TIER);
+  applyGravity(fighter: FighterEntity, dt: number, holdDown = false): void {
+    if (fighter.dropThroughTimer > 0) {
+      fighter.dropThroughTimer = Math.max(0, fighter.dropThroughTimer - dt);
+    }
+
+    // Drop through one-way elevated platform when holding ArrowDown
+    if (holdDown && fighter.grounded && fighter.elevation > 0) {
+      fighter.dropThroughTimer = 0.22;
+      fighter.grounded = false;
+      fighter.elevation = 0;
+      fighter.y += 4;
+      fighter.vy = 140;
+    }
+
+    const prevY = fighter.y;
+
+    // Check if walked off a platform edge
+    if (fighter.grounded && fighter.y < GROUND_Y - 1) {
+      const stillOnPlatform = ArenaMap.getElevationAt(fighter.x, fighter.y);
+      if (stillOnPlatform === 0) {
+        fighter.grounded = false;
+        fighter.elevation = 0;
       }
-    } else {
-      fighter.z = groundZ;
-      fighter.vz = 0;
-      fighter.elevation = groundElev;
     }
+
+    if (!fighter.grounded || fighter.vy !== 0) {
+      const grav = holdDown && fighter.vy > 0 ? JUMP_GRAVITY * FAST_FALL_MULTIPLIER : JUMP_GRAVITY;
+      fighter.vy = Math.min(920, fighter.vy + grav * dt);
+      const nextY = fighter.y + fighter.vy * dt;
+
+      // One-way platform landing while falling
+      if (fighter.vy >= 0 && fighter.dropThroughTimer <= 0) {
+        const landed = ArenaMap.findPlatformAt(fighter.x, prevY, nextY);
+        if (landed) {
+          fighter.y = landed.y;
+          fighter.vy = 0;
+          fighter.grounded = true;
+          fighter.elevation = landed.elevation;
+          fighter.jumpsRemaining = 2;
+          fighter.z = 0;
+          return;
+        }
+      }
+
+      // Solid ground floor landing
+      if (nextY >= GROUND_Y) {
+        fighter.y = GROUND_Y;
+        fighter.vy = 0;
+        fighter.grounded = true;
+        fighter.elevation = 0;
+        fighter.jumpsRemaining = 2;
+        fighter.z = 0;
+        return;
+      }
+
+      fighter.y = Math.max(40, nextY);
+      fighter.grounded = false;
+    }
+    fighter.z = Math.max(0, Math.round(GROUND_Y - fighter.y));
   },
 
   applyKnockback(fighter: FighterEntity, dt: number): void {
     if (fighter.knockbackTimer <= 0) return;
-    const ratio = fighter.knockbackTimer / 0.2;
-    const factor = Math.max(0, Math.min(1, ratio));
+    const ratio = Math.max(0, Math.min(1, fighter.knockbackTimer / 0.2));
     const next = Physics.resolvePosition(
-      fighter.x + fighter.knockbackVx * factor * dt,
-      fighter.y + fighter.knockbackVy * factor * dt,
+      fighter.x + fighter.knockbackVx * ratio * dt,
+      fighter.y + fighter.knockbackVy * ratio * dt * 0.45,
       fighter.radius,
     );
     fighter.x = next.x;
@@ -126,18 +159,13 @@ export const Physics = {
     const dy = originY - target.y;
     const dist = Math.hypot(dx, dy);
     if (dist < 1e-6 || pullDist <= 0) return;
-    const stepCount = 6;
-    const step = Math.min(pullDist, dist) / stepCount;
-    const nx = dx / dist;
-    const ny = dy / dist;
-    let cx = target.x;
-    let cy = target.y;
-    for (let i = 0; i < stepCount; i++) {
-      const next = Physics.resolvePosition(cx + nx * step, cy + ny * step, target.radius);
-      cx = next.x;
-      cy = next.y;
-    }
-    target.x = cx;
-    target.y = cy;
+    const step = Math.min(pullDist, dist);
+    const next = Physics.resolvePosition(
+      target.x + (dx / dist) * step,
+      target.y,
+      target.radius,
+    );
+    target.x = next.x;
+    target.y = next.y;
   },
 };

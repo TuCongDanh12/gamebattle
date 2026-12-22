@@ -1,4 +1,14 @@
-import { ARENA_WIDTH, ARENA_HEIGHT, HEIGHT_PER_TIER, PILLARS, PLATFORMS } from "@arena/shared";
+import {
+  ARENA_HEIGHT,
+  ARENA_WIDTH,
+  GROUND_Y,
+  HEIGHT_PER_TIER,
+  PILLARS,
+  PLATFORMS,
+  STAGE_LEFT_X,
+  STAGE_RIGHT_X,
+  type PlatformDef,
+} from "@arena/shared";
 
 export interface Point {
   x: number;
@@ -6,14 +16,24 @@ export interface Point {
 }
 
 export const ArenaMap = {
-  getElevationAt(x: number, y: number): number {
-    let best = 0;
+  findPlatformAt(x: number, prevFeetY: number, nextFeetY: number): PlatformDef | null {
     for (const pl of PLATFORMS) {
-      if (x >= pl.x && x <= pl.x + pl.w && y >= pl.y && y <= pl.y + pl.h) {
-        if (pl.elevation > best) best = pl.elevation;
+      if (x >= pl.x - 14 && x <= pl.x + pl.w + 14) {
+        if (prevFeetY <= pl.y + 10 && nextFeetY >= pl.y) {
+          return pl;
+        }
       }
     }
-    return best;
+    return null;
+  },
+
+  getElevationAt(x: number, y: number): number {
+    for (const pl of PLATFORMS) {
+      if (x >= pl.x - 14 && x <= pl.x + pl.w + 14 && Math.abs(y - pl.y) <= 10) {
+        return pl.elevation;
+      }
+    }
+    return 0;
   },
 
   getGroundZAt(x: number, y: number): number {
@@ -22,8 +42,8 @@ export const ArenaMap = {
 
   clampToArena(x: number, y: number, radius: number): Point {
     return {
-      x: Math.max(radius, Math.min(ARENA_WIDTH - radius, x)),
-      y: Math.max(radius, Math.min(ARENA_HEIGHT - radius, y)),
+      x: Math.max(STAGE_LEFT_X + radius, Math.min(STAGE_RIGHT_X - radius, x)),
+      y: Math.max(radius, Math.min(GROUND_Y, y)),
     };
   },
 
@@ -36,25 +56,18 @@ export const ArenaMap = {
     );
   },
 
-  resolvePillarCollision(x: number, y: number, radius: number): Point {
+  resolvePillarCollision(x: number, y: number, _radius: number): Point {
     let rx = x;
     let ry = y;
     for (const p of PILLARS) {
       const dx = rx - p.x;
       const dy = ry - p.y;
-      const minDist = p.radius + radius;
+      const minDist = p.radius + _radius;
       const distSq = dx * dx + dy * dy;
       if (distSq < minDist * minDist) {
-        const dist = Math.sqrt(distSq);
-        if (dist < 1e-6) {
-          rx = p.x + minDist;
-          ry = p.y;
-        } else {
-          const nx = dx / dist;
-          const ny = dy / dist;
-          rx = p.x + nx * minDist;
-          ry = p.y + ny * minDist;
-        }
+        const dist = Math.sqrt(distSq) || 1;
+        rx = p.x + (dx / dist) * minDist;
+        ry = p.y + (dy / dist) * minDist;
       }
     }
     return { x: rx, y: ry };

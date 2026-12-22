@@ -1,14 +1,20 @@
 export const ARENA_WIDTH = 1200;
 export const ARENA_HEIGHT = 720;
+export const SIDE_VIEW_MODE = true;
+export const GROUND_Y = 555;
+export const STAGE_LEFT_X = 48;
+export const STAGE_RIGHT_X = 1152;
+export const FIGHTER_BODY_HEIGHT = 58;
+export const FIGHTER_HALF_WIDTH = 20;
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
 export const STATE_BROADCAST_HZ = 30;
 export const STATE_BROADCAST_EVERY_TICKS = TICK_RATE / STATE_BROADCAST_HZ;
 
-export const FIGHTER_RADIUS = 22;
+export const FIGHTER_RADIUS = 24;
 export const MAX_MANA = 100;
-export const CAST_MOVE_SPEED_MULTIPLIER = 0.4; // reduced by 60% during castTime
+export const CAST_MOVE_SPEED_MULTIPLIER = 0.5;
 
 export interface PillarDef {
   readonly id: string;
@@ -17,16 +23,12 @@ export interface PillarDef {
   readonly radius: number;
 }
 
-export const PILLARS: readonly PillarDef[] = Object.freeze([
-  Object.freeze({ id: "p1", x: 420, y: 210, radius: 45 }),
-  Object.freeze({ id: "p2", x: 420, y: 510, radius: 45 }),
-  Object.freeze({ id: "p3", x: 780, y: 210, radius: 45 }),
-  Object.freeze({ id: "p4", x: 780, y: 510, radius: 45 }),
-]);
+// Legacy symbol kept empty for SDK snapshot compatibility in side-view mode
+export const PILLARS: readonly PillarDef[] = Object.freeze([]);
 
 export const SPAWNS = Object.freeze({
-  coder1: Object.freeze({ x: 180, y: 360 }),
-  coder2: Object.freeze({ x: 1020, y: 360 }),
+  coder1: Object.freeze({ x: 380, y: GROUND_Y }),
+  coder2: Object.freeze({ x: 820, y: GROUND_Y }),
 });
 
 export const MATCH_DURATION_SEC = 180;
@@ -89,28 +91,30 @@ export const DUMMY_RESPAWN_SEC = 3.0;
 export interface PlatformDef {
   readonly id: string;
   readonly x: number;
-  readonly y: number;
+  readonly y: number; // top surface Y coordinate
   readonly w: number;
   readonly h: number;
   readonly elevation: 1 | 2 | 3;
+  readonly hasTower?: boolean;
 }
 
+// 2D Side-View Platform Fighter Stage (Rivals of Aether inspired!)
 export const PLATFORMS: readonly PlatformDef[] = Object.freeze([
-  // Tầng 1 (Thấp)
-  Object.freeze({ id: "pl1", x: 205, y: 155, w: 120, h: 75, elevation: 1 }),
-  Object.freeze({ id: "pl2", x: 205, y: 490, w: 120, h: 75, elevation: 1 }),
-  Object.freeze({ id: "pr1", x: 875, y: 155, w: 120, h: 75, elevation: 1 }),
-  Object.freeze({ id: "pr2", x: 875, y: 490, w: 120, h: 75, elevation: 1 }),
-  // Tầng 2 (Giữa)
-  Object.freeze({ id: "pt", x: 515, y: 105, w: 170, h: 80, elevation: 2 }),
-  Object.freeze({ id: "pb", x: 515, y: 535, w: 170, h: 80, elevation: 2 }),
-  // Tầng 3 (Đỉnh trung tâm — +15% sát thương đạn từ trên cao)
-  Object.freeze({ id: "pc", x: 525, y: 295, w: 150, h: 130, elevation: 3 }),
+  // Left stone tower (2 tiers)
+  Object.freeze({ id: "lt1", x: 215, y: 440, w: 160, h: 24, elevation: 1, hasTower: true }),
+  Object.freeze({ id: "lt2", x: 215, y: 315, w: 160, h: 24, elevation: 2, hasTower: true }),
+  // Right stone tower (2 tiers)
+  Object.freeze({ id: "rt1", x: 825, y: 440, w: 160, h: 24, elevation: 1, hasTower: true }),
+  Object.freeze({ id: "rt2", x: 825, y: 315, w: 160, h: 24, elevation: 2, hasTower: true }),
+  // Center elevated rune platform (+15% high ground bonus)
+  Object.freeze({ id: "mid", x: 515, y: 375, w: 170, h: 24, elevation: 3 }),
 ]);
 
-export const HEIGHT_PER_TIER = 22;
-export const JUMP_GRAVITY = 680;
-export const JUMP_VELOCITY = 300;
+export const HEIGHT_PER_TIER = 120;
+export const JUMP_GRAVITY = 1450;
+export const JUMP_VELOCITY = 610;
+export const DOUBLE_JUMP_VELOCITY = 540;
+export const FAST_FALL_MULTIPLIER = 1.65;
 export const STEP_UP_TOLERANCE = 10;
 export const PROJECTILE_HEIGHT_HIT_TOLERANCE = 26;
 export const HIGH_GROUND_DAMAGE_BONUS = 0.15;
