@@ -1,0 +1,15 @@
+{
+  "activeId": "starter",
+  "fighters": [
+    {
+      "id": "starter",
+      "displayName": "Crimson Hunter (Mẫu)",
+      "lastSavedAt": "2026-12-22T09:34:16.530Z"
+    },
+    {
+      "id": "frost-tactician",
+      "displayName": "Frost Tactician (Mẫu)",
+      "lastSavedAt": "2026-12-22T09:40:00.000Z"
+    }
+  ]
+}

@@ -1,0 +1,223 @@
+declare module "@arena/sdk" {
+  export type SkillSlot = 0 | 1 | 2 | 3;
+
+  export type SkillType =
+    | "PROJECTILE"
+    | "AOE_ZONE"
+    | "DASH"
+    | "SHIELD"
+    | "TRAP"
+    | "SUMMON";
+
+  /** Hiệu ứng phụ gắn lên kỹ năng (tối đa 2 hiệu ứng khác loại / chiêu) */
+  export type SkillEffect =
+    | { type: "KNOCKBACK"; force: number }
+    | { type: "LIFESTEAL"; ratio: number }
+    | { type: "STUN"; duration: number }
+    | { type: "SLOW"; ratio: number; duration: number };
+
+  export type PassiveTrigger =
+    | "ON_HIT"
+    | "ON_DAMAGED"
+    | "ON_LOW_HP"
+    | "ON_SKILL_CAST"
+    | "PERIODIC";
+
+  export type PassiveAction =
+    | { type: "HEAL"; amount: number }
+    | { type: "SHIELD"; amount: number; duration: number }
+    | { type: "MANA_RESTORE"; amount: number }
+    | { type: "SPEED_BOOST"; ratio: number; duration: number }
+    | { type: "BONUS_DAMAGE"; amount: number };
+
+  export interface ArenaSnapshotFighter {
+    readonly x: number;
+    readonly y: number;
+    readonly hp: number;
+    readonly maxHp: number;
+    readonly shield: number;
+    readonly mana: number;
+    readonly maxMana: number;
+    readonly aimAngle: number;
+    readonly stunned: boolean;
+    readonly slowed: boolean;
+    readonly marks: readonly {
+      readonly tag: string;
+      readonly stacks: number;
+      readonly remaining: number;
+    }[];
+    readonly cooldowns: readonly [number, number, number, number];
+  }
+
+  export interface ArenaSnapshotProjectile {
+    readonly id: string;
+    readonly x: number;
+    readonly y: number;
+    readonly vx: number;
+    readonly vy: number;
+    readonly angle: number;
+    readonly speed: number;
+    readonly radius: number;
+    readonly age: number;
+    readonly maxDuration: number;
+    readonly splitCount: number;
+  }
+
+  export interface ArenaSnapshot {
+    readonly timeRemaining: number;
+    readonly zoneRadius: number;
+    readonly self: ArenaSnapshotFighter;
+    readonly enemy: ArenaSnapshotFighter;
+    readonly projectile?: ArenaSnapshotProjectile;
+    readonly pillars: readonly {
+      readonly x: number;
+      readonly y: number;
+      readonly radius: number;
+    }[];
+  }
+
+  export interface SkillCommandAPI {
+    /** Bẻ hướng đạn về tọa độ mục tiêu (chỉ trong onProjectileTick, kẹp ±0.12 rad/tick) */
+    steerTowards(target: { x: number; y: number }): void;
+    /** Bẻ hướng đạn theo góc tương đối rad (chỉ trong onProjectileTick, kẹp ±0.12 rad/tick) */
+    steerAngle(deltaRad: number): void;
+    /** Tách đạn làm 2 hoặc 3 viên (chỉ 1 lần/đạn, trong onProjectileTick, trần 12 thực thể) */
+    split(count: 2 | 3): void;
+    /** Gắn dấu ấn lên fighter địch (chỉ trong onHit trúng địch, tối đa 5 tầng, hạn <= 4s) */
+    addMark(tag: string, durationSec: number): void;
+    /** Tiêu hao toàn bộ dấu ấn tag trên địch (chỉ trong onHit trúng địch) */
+    consumeMark(tag: string, effect: "BONUS_DAMAGE" | "PULL" | "REDUCE_CD"): void;
+    /** Giảm hồi chiêu slot [0..3], kẹp [0, 1.5]s, tối đa 1 lần / lượt tung chiêu */
+    reduceCooldown(slot: SkillSlot, sec: number): void;
+    /** Tạo hiệu ứng hình ảnh VFX (bán kính [5, 120], tối đa 30 VFX trên sân) */
+    spawnVfx(vfx: {
+      x: number;
+      y: number;
+      radius: number;
+      color: string;
+      duration: number;
+      kind?: "ring" | "burst" | "spark" | "hit";
+    }): void;
+  }
+
+  export interface HookContext {
+    readonly snapshot: ArenaSnapshot;
+    readonly tick: number;
+    readonly aim: { readonly x: number; readonly y: number };
+    readonly cmd: SkillCommandAPI;
+  }
+
+  export interface SkillHooks {
+    /** Chạy khi chiêu thực sự kích hoạt (hết castTime) */
+    onCast?: (ctx: HookContext) => void;
+    /** Chạy mỗi tick cho đạn gốc còn sống */
+    onProjectileTick?: (ctx: HookContext) => void;
+    /** Chạy khi chiêu đánh trúng fighter địch */
+    onHit?: (ctx: HookContext) => void;
+  }
+
+  interface SkillInputBase {
+    name: string;
+    color: string;
+    effects?: SkillEffect[];
+    hooks?: SkillHooks;
+  }
+
+  export interface ProjectileSkillInput extends SkillInputBase {
+    type: "PROJECTILE";
+    damage: number; // [5, 55]
+    speed: number; // [250, 900]
+    radius: number; // [6, 22]
+    maxDuration: number; // [0.4, 2.5]
+    homing?: boolean;
+    piercing?: boolean;
+    wallPass?: boolean;
+  }
+
+  export interface AoeZoneSkillInput extends SkillInputBase {
+    type: "AOE_ZONE";
+    damage: number; // [10, 75]
+    radius: number; // [40, 140]
+    delay: number; // [0.35, 1.5]
+    duration: number; // [0.1, 2.0]
+  }
+
+  export interface DashSkillInput extends SkillInputBase {
+    type: "DASH";
+    distance: number; // [80, 260]
+    iFrameDuration: number; // [0, 0.35]
+    damage: number; // [0, 40]
+  }
+
+  export interface ShieldSkillInput extends SkillInputBase {
+    type: "SHIELD";
+    absorb: number; // [20, 110]
+    duration: number; // [1.0, 5.0]
+  }
+
+  export interface TrapSkillInput extends SkillInputBase {
+    type: "TRAP";
+    damage: number; // [15, 70]
+    radius: number; // [25, 70]
+    maxActive: number; // [1, 3]
+    duration: number; // [6, 20]
+  }
+
+  export interface SummonSkillInput extends SkillInputBase {
+    type: "SUMMON";
+    damage: number; // [5, 22]
+    hp: number; // [20, 90]
+    speed: number; // [100, 240]
+    duration: number; // [4, 12]
+    maxActive: number; // [1, 2]
+  }
+
+  export type SkillInput =
+    | ProjectileSkillInput
+    | AoeZoneSkillInput
+    | DashSkillInput
+    | ShieldSkillInput
+    | TrapSkillInput
+    | SummonSkillInput;
+
+  export interface PassiveInput {
+    name: string;
+    trigger: PassiveTrigger;
+    cooldown: number; // [3, 25] (PERIODIC >= 5)
+    action: PassiveAction;
+  }
+
+  export interface FighterInput {
+    name: string;
+    color: string; // "#RRGGBB"
+    /** Mỗi chỉ số [0..70], tổng <= 100 */
+    stats: {
+      hp: number;
+      speed: number;
+      manaRegen: number;
+    };
+    /** Đúng 4 kỹ năng đã tạo bằng defineSkill(...) */
+    skills: [VerifiedSkill, VerifiedSkill, VerifiedSkill, VerifiedSkill];
+    passive: PassiveInput;
+  }
+
+  export interface VerifiedSkill {
+    readonly name: string;
+    readonly type: SkillType;
+    readonly color: string;
+    readonly cost: {
+      readonly powerScore: number;
+      readonly mana: number;
+      readonly cooldown: number;
+      readonly castTime: number;
+    };
+  }
+
+  export interface VerifiedFighter {
+    readonly name: string;
+    readonly color: string;
+  }
+
+  export function defineSkill(input: SkillInput): VerifiedSkill;
+  export function defineFighter(input: FighterInput): VerifiedFighter;
+}

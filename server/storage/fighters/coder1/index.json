@@ -1,0 +1,15 @@
+{
+  "activeId": "starter",
+  "fighters": [
+    {
+      "id": "starter",
+      "displayName": "Arcane Weaver (Mẫu)",
+      "lastSavedAt": "2026-12-22T09:34:16.523Z"
+    },
+    {
+      "id": "iron-vanguard",
+      "displayName": "Iron Vanguard (Mẫu)",
+      "lastSavedAt": "2026-12-22T09:40:00.000Z"
+    }
+  ]
+}

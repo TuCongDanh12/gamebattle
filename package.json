@@ -1,0 +1,23 @@
+{
+  "name": "arena-battle-online",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k \"npm run dev -w @arena/server\" \"npm run dev -w @arena/client\"",
+    "build": "npm run build -w @arena/shared && npm run build -w @arena/server && npm run build -w @arena/client",
+    "start": "npm run start -w @arena/server",
+    "test": "tsx --test shared/test/*.test.ts server/test/*.test.ts",
+    "test:shared": "tsx --test shared/test/*.test.ts",
+    "test:server": "tsx --test server/test/*.test.ts"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

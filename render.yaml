@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: arena-battle-online
+    env: docker
+    plan: starter
+    healthCheckPath: /
+    disk:
+      name: fighters-data
+      mountPath: /app/server/storage/fighters
+      sizeGB: 1
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CODER1_PASS
+        sync: false
+      - key: CODER2_PASS
+        sync: false
