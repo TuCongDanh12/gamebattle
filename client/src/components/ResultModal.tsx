@@ -148,7 +148,7 @@ export default function ResultModal({
             </button>
           )}
           <button className="btn btn-primary" onClick={onBackToWorkshop}>
-            {isSpectator ? "Đóng kết quả" : "Quay về Xưởng chỉnh code"}
+            {isSpectator ? "Đóng kết quả" : "Quay về chọn nhân vật"}
           </button>
         </div>
       </div>

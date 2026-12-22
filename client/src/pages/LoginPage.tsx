@@ -34,7 +34,7 @@ export default function LoginPage({ onLoginFighter, onEnterSpectator }: LoginPag
         </div>
         <h1 className="login-title">Đấu trường Lập trình viên</h1>
         <p className="login-sub">
-          Đăng nhập để thiết kế nhiều nhân vật TypeScript riêng và đối kháng thời gian thực.
+          Đăng nhập để chọn nhân vật của bạn và đối kháng thời gian thực.
         </p>
 
         <form onSubmit={handleSubmit}>

@@ -149,6 +149,53 @@ export async function createAppServer(options: AppServerOptions = {}) {
   });
 
   // Multi-fighter roster endpoints (strictly scoped to JWT user)
+  app.post("/api/fighters/reload", auth, async (req, res) => {
+    const slot = req.user!.userId;
+    if (storage instanceof FighterStorage) {
+      await storage.syncFromDisk(slot);
+    }
+    const index = await storage.listFighters(slot);
+    // Clear previous compiled cache entries for this slot before recompiling all
+    for (const key of Array.from(compiledCache.keys())) {
+      if (key.startsWith(`${slot}:`)) compiledCache.delete(key);
+    }
+    activeIdCache[slot] = index.activeId;
+    const errorsById: Record<string, string[]> = {};
+    for (const entry of index.fighters) {
+      const stored = await storage.loadFighter(slot, entry.id);
+      if (!stored) continue;
+      const compiled = await compiler.compile(stored.code);
+      if (compiled.ok) {
+        compiledCache.set(cacheKey(slot, entry.id), {
+          id: entry.id,
+          compiledJs: compiled.compiledJs,
+          summary: compiled.summary,
+        });
+        if (stored.displayName !== compiled.summary.name) {
+          await storage.saveFighter(slot, entry.id, stored.code, compiled.summary.name).catch(() => {});
+          entry.displayName = compiled.summary.name;
+        }
+      } else {
+        errorsById[entry.id] = compiled.errors;
+      }
+    }
+    matchManager.notifyFighterUpdated(slot);
+    res.json({
+      activeId: index.activeId,
+      fighters: index.fighters.map((entry) => {
+        const cached = compiledCache.get(cacheKey(slot, entry.id)) ?? null;
+        return {
+          id: entry.id,
+          displayName: cached?.summary.name ?? entry.displayName,
+          hasValidFighter: cached !== null,
+          verifiedSummary: cached?.summary ?? null,
+          lastSavedAt: entry.lastSavedAt,
+        };
+      }),
+      errors: errorsById,
+    });
+  });
+
   app.get("/api/fighters", auth, async (req, res) => {
     const slot = req.user!.userId;
     const index = await storage.listFighters(slot);

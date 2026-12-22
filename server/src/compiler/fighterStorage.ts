@@ -522,4 +522,48 @@ export class FighterStorage implements FighterRepository {
       return { ok: true, activeId: index.activeId };
     });
   }
+
+  /**
+   * Quét thư mục local của coder để tự động nhận các file .ts mới thêm bằng tay (không cần sửa index.json).
+   */
+  public async syncFromDisk(slot: UserSlot): Promise<RosterIndex> {
+    return this.withSlotLock(slot, async () => {
+      const dir = this.slotDir(slot);
+      const files = await fs.readdir(dir);
+      const index = await this.readIndex(slot);
+      const known = new Set(index.fighters.map((f) => f.id));
+      let changed = false;
+
+      // Remove entries whose .ts file was deleted manually
+      const existingIds = new Set<string>();
+      for (const file of files) {
+        if (!file.endsWith(".ts")) continue;
+        const rawId = file.slice(0, -3).toLowerCase();
+        if (!SAFE_ID_RE.test(rawId)) continue;
+        existingIds.add(rawId);
+        if (!known.has(rawId)) {
+          index.fighters.push({
+            id: rawId,
+            displayName: rawId,
+            lastSavedAt: new Date().toISOString(),
+          });
+          changed = true;
+        }
+      }
+
+      const beforeLen = index.fighters.length;
+      index.fighters = index.fighters.filter((f) => existingIds.has(f.id));
+      if (index.fighters.length !== beforeLen) changed = true;
+
+      if (!index.activeId || !existingIds.has(index.activeId)) {
+        index.activeId = index.fighters[0]?.id ?? null;
+        changed = true;
+      }
+
+      if (changed) {
+        await this.writeIndex(slot, index);
+      }
+      return index;
+    });
+  }
 }

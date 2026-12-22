@@ -65,6 +65,15 @@ export function listFighters(): Promise<FighterListResponse> {
   return apiFetch<FighterListResponse>("/api/fighters");
 }
 
+export function reloadFighters(): Promise<
+  FighterListResponse & { errors?: Record<string, string[]> }
+> {
+  return apiFetch<FighterListResponse & { errors?: Record<string, string[]> }>(
+    "/api/fighters/reload",
+    { method: "POST" },
+  );
+}
+
 export function fetchFighter(id: string): Promise<FighterDetailResponse> {
   return apiFetch<FighterDetailResponse>(`/api/fighters/${encodeURIComponent(id)}`);
 }
